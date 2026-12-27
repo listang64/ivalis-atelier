@@ -8,3 +8,5 @@ Déployer ce dossier avec `wrangler deploy`. `MCP_MASTER_KEY` est un secret serv
 - Santé : `GET /health`, sans aucune donnée privée.
 
 Le serveur valide chaque clé contre son autorisation Firestore active. `firebase-web/firestore.rules.template` utilise uniquement des identités de test et doit être adapté à la configuration privée avant déploiement. Ne jamais rendre publics les identifiants techniques, les adresses des membres ni les données migrées. Les rapports sont écrits par fragments, relus et ne deviennent visibles qu'après création des métadonnées ; un fichier différent ne remplace jamais une édition existante. Les tests MCP et les tests Firestore s'exécutent localement sur des données fictives.
+
+- Patch notes : `publish_patch_note` (version entière, date ISO, title, changes) avec une clé Muse active. Création uniquement, ID = numéro de version ; une note existante est immuable et un réessai identique est sans effet.

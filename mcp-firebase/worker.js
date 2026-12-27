@@ -5,7 +5,7 @@ import {publishPDF,pdfBytes,requestPDF,reportMeta,validDate} from './reports.js'
 const headers={'Cache-Control':'no-store','Content-Type':'application/json','X-Content-Type-Options':'nosniff'};
 const json=(v,status=200)=>Response.json(v,{status,headers});
 const pick=(a,fields)=>Object.fromEntries(Object.keys(fields).filter(k=>Object.hasOwn(a,k)).map(k=>[k,a[k]]));
-const serverInfo={name:'ivalis-atelier-muse',version:'2.0.0'},capabilities={tools:{}};
+const serverInfo={name:'ivalis-atelier-muse',version:'2.1.0'},capabilities={tools:{}};
 const versions=['2026-07-28','2025-11-25','2025-06-18','2025-03-26'];
 const filter=(rows,a,keys)=>rows.filter(row=>keys.every(k=>a[k]===undefined||a[k]===row[k]));
 export async function callTool(name,a,agent){
@@ -32,6 +32,22 @@ export async function callTool(name,a,agent){
  if(name==='create_sheet')return api('/api/tasks/'+a.task_id+'/sheets','POST',pick(a,museSheetFields));
  if(name==='update_sheet'){const p='/api/tasks/'+a.task_id+'/sheets/'+a.id,old=await api(p);museAssert(old.rev===a.rev,'Tableur modifié depuis la lecture.',409);const change=pick(a,museSheetFields);museAssert(Object.keys(change).length,'Aucun champ à modifier.');return api(p,'PUT',{...pick(old,museSheetFields),...change,rev:a.rev});}
  if(name==='list_patch_notes')return (await store.list('patch_notes')).map(({version,date,title})=>({version,date,title})).sort((a,b)=>a.version-b.version);
+ if(name==='publish_patch_note'){
+  museAssert(agent.scope==='muse','Clé Muse requise.',403);
+  const {version,date}=a;
+  museAssert(Number.isSafeInteger(version)&&version>=572&&version<=999999999,'Version invalide.');
+  museAssert(typeof date==='string'&&validDate(date),'Date invalide.');
+  const validText=(v,n)=>typeof v==='string'&&v.trim().length>0&&v.length<=n;
+  museAssert(validText(a.title,120)&&Array.isArray(a.changes)&&a.changes.length>=1&&a.changes.length<=20&&a.changes.every(v=>validText(v,1000)),'Titre ou changements invalides.');
+  const note={version,date,title:a.title.trim(),changes:a.changes.map(v=>v.trim())},id=String(version);
+  const same=old=>old&&old.version===version&&old.date===date&&old.title===note.title&&JSON.stringify(old.changes)===JSON.stringify(note.changes);
+  const result=created=>({version,date,title:note.title,created});
+  const old=await store.get('patch_notes',id);
+  if(old){museAssert(same(old),'Cette version existe déjà. Aucun écrasement.',409);return result(false);}
+  try{await store.create('patch_notes',id,note);}catch(e){const current=await store.get('patch_notes',id);if(current){museAssert(same(current),'Cette version existe déjà. Aucun écrasement.',409);return result(false);}throw e;}
+  const saved=await store.get('patch_notes',id);museAssert(same(saved),'Publication non confirmée. Relis avant de réessayer.',503);
+  return result(true);
+ }
  if(name==='list_reports')return api('/api/news');
  if(name==='publish_report')return publishPDF(store,'muse',a.date,pdfBytes(a.pdf_base64),uid);
  throw museErr('Outil inconnu.');

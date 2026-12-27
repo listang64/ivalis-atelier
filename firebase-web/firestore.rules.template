@@ -76,7 +76,37 @@ service cloud.firestore {
       allow update: if member() && qOwn(resource.data) && qOwn(request.resource.data) && resource.data.completed_at == null && request.resource.data.rev == resource.data.rev + 1 && text(request.resource.data.answers,185000) && optionalTime(request.resource.data.completed_at) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers','completed_at','rev']);
       allow delete: if member() && qOwn(resource.data) && resource.data.completed_at != null;
     }
-    match /patch_notes/{id} { allow read: if writer(); }
+    function nonblank(v,n) { return text(v,n) && v.matches('(?s).*\\S.*'); }
+    function validPatch(d,id) {
+      return d.keys().hasOnly(['version','date','title','changes']) &&
+        id.matches('[1-9][0-9]{2,8}') && d.version is int && d.version == int(id) && d.version >= 572 &&
+        d.date is string && d.date.matches('([0-9]{4}-((01|03|05|07|08|10|12)-(0[1-9]|[12][0-9]|3[01])|(04|06|09|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8])))|(([0-9]{2}(0[48]|[2468][048]|[13579][26])|([02468][048]|[13579][26])00)-02-29)') &&
+        nonblank(d.title,120) && d.changes is list && d.changes.size() >= 1 && d.changes.size() <= 20 &&
+          (d.changes.size() <= 0 || nonblank(d.changes[0],1000)) &&
+          (d.changes.size() <= 1 || nonblank(d.changes[1],1000)) &&
+          (d.changes.size() <= 2 || nonblank(d.changes[2],1000)) &&
+          (d.changes.size() <= 3 || nonblank(d.changes[3],1000)) &&
+          (d.changes.size() <= 4 || nonblank(d.changes[4],1000)) &&
+          (d.changes.size() <= 5 || nonblank(d.changes[5],1000)) &&
+          (d.changes.size() <= 6 || nonblank(d.changes[6],1000)) &&
+          (d.changes.size() <= 7 || nonblank(d.changes[7],1000)) &&
+          (d.changes.size() <= 8 || nonblank(d.changes[8],1000)) &&
+          (d.changes.size() <= 9 || nonblank(d.changes[9],1000)) &&
+          (d.changes.size() <= 10 || nonblank(d.changes[10],1000)) &&
+          (d.changes.size() <= 11 || nonblank(d.changes[11],1000)) &&
+          (d.changes.size() <= 12 || nonblank(d.changes[12],1000)) &&
+          (d.changes.size() <= 13 || nonblank(d.changes[13],1000)) &&
+          (d.changes.size() <= 14 || nonblank(d.changes[14],1000)) &&
+          (d.changes.size() <= 15 || nonblank(d.changes[15],1000)) &&
+          (d.changes.size() <= 16 || nonblank(d.changes[16],1000)) &&
+          (d.changes.size() <= 17 || nonblank(d.changes[17],1000)) &&
+          (d.changes.size() <= 18 || nonblank(d.changes[18],1000)) &&
+          (d.changes.size() <= 19 || nonblank(d.changes[19],1000));
+    }
+    match /patch_notes/{id} {
+      allow read: if writer();
+      allow create: if muse() && validPatch(request.resource.data,id);
+    }
     function canReport(id) { return (muse() && id.matches('muse_[0-9]{4}-[0-9]{2}-[0-9]{2}')) || (scoped('journal') && id.matches('journal_[0-9]{4}-[0-9]{2}-[0-9]{2}')); }
     function reportSource(s) { return s == 'muse' ? muse() : (s == 'journal' && scoped('journal')); }
     match /reports/{id} {

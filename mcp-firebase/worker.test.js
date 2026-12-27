@@ -6,3 +6,17 @@ test('scope isolation and no public access',async()=>{assert.equal((await handle
 test('task create stable id, update and duplicate refused; no deletion tool',async()=>{const p={request_id:'example-123',title:'Task',sector:'rp'};const r=await callTool('create_task',p,muse);assert.ok(r.id);await assert.rejects(()=>callTool('create_task',p,muse));const tasks=await callTool('list_tasks',{},muse);assert.equal(tasks.length,1);await callTool('update_task',{id:r.id,rev:1,title:'New'},muse);assert.equal((await callTool('list_tasks',{},muse))[0].title,'New');assert.ok((await (await rpc('delete_task',{id:r.id})).json()).error);});
 test('prompt revisions and lore',async()=>{const p=await callTool('create_prompt',{request_id:'prompt-123',rev:1,space:'nico',text:'Prompt'},muse);assert.equal(p.rev,2);await assert.rejects(()=>callTool('create_prompt',{request_id:'prompt-123',rev:1,space:'nico',text:'Prompt'},muse));const l=await callTool('create_lore',{request_id:'lore-12345',category:'world',title:'World',rating:5},muse);await callTool('update_lore',{id:l.id,rev:1,details:'Updated'},muse);const ideas=await callTool('list_lore',{},muse);assert.equal(ideas.ideas[0].own_rating,5);assert.equal(ideas.ideas[0].details,'Updated');});
 test('reports idempotent and distinct sources; differing PDF refused',async()=>{const p=pdfBytes(btoa('%PDF-1.0\n%test\n%%EOF'));const r=await publishPDF(store,'muse','2026-12-27',p,'muse-id');assert.equal(r.created,true);assert.equal((await publishPDF(store,'muse','2026-12-27',p,'muse-id')).created,false);await assert.rejects(()=>publishPDF(store,'muse','2026-12-27',pdfBytes(btoa('%PDF-1.0\n%other\n%%EOF')),'muse-id'));const jr=await handler(new Request(base+'/api/reports/journal/2026-12-27.pdf',{method:'PUT',headers:{Authorization:'Bearer journal','Content-Type':'application/pdf'},body:p}));assert.equal(jr.status,201);const get=await handler(new Request(base+'/api/reports/journal/2026-12-27.pdf',{headers:{Authorization:'Bearer journal'}}));assert.equal((await get.json()).sha256,r.sha256);});
+test('patch notes append-only, validated and idempotent through MCP',async()=>{
+ const p={version:668,date:'2026-12-27',title:'Version de test',changes:['Changement fictif']};
+ const run=async(a,key='muse')=>(await (await rpc('publish_patch_note',a,key)).json()).result;
+ assert.equal((await run(p)).structuredContent.created,true);
+ assert.equal((await run(p)).structuredContent.created,false);
+ assert.equal((await run({...p,title:'Écrasement'})).isError,true);
+ for(const a of [{...p,version:669,date:'2026-02-29'},{...p,version:669,changes:[123]},{...p,version:669,changes:[' ']},{...p,version:571},{...p,version:669,unexpected:true}])assert.equal((await run(a)).isError,true);
+ assert.equal((await rpc('publish_patch_note',p,'journal')).status,403);
+ assert.equal((await rpc('publish_patch_note',p,'bad')).status,401);
+ assert.equal((await store.get('patch_notes','668')).title,p.title);
+ assert.deepEqual((await callTool('list_patch_notes',{},muse)).at(-1),{version:668,date:p.date,title:p.title});
+ const listed=await handler(new Request(base+'/api/mcp',{method:'POST',headers:{Authorization:'Bearer muse','Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})}));
+ assert.ok((await listed.json()).result.tools.some(t=>t.name==='publish_patch_note'));
+});
