@@ -1,11 +1,13 @@
 import {initializeApp} from 'firebase/app';
+import {resolveVerifiedRole,forgetRole} from './role.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from 'firebase/auth';
 import {getFirestore,doc,collection,query,where,getDocFromServer,getDocsFromServer,runTransaction} from 'firebase/firestore';
 export const config={apiKey:'AIzaSyBV-6IZ0n_BQgvnL6JC7a9CUYp0P1QKt6c',authDomain:'ivalis-atelier.firebaseapp.com',projectId:'ivalis-atelier',storageBucket:'ivalis-atelier.firebasestorage.app',messagingSenderId:'190296412721',appId:'1:190296412721:web:5de9608e47d7d2a3b77b10'};
 const app=initializeApp(config);export const auth=getAuth(app);export const db=getFirestore(app);
 export function connectGoogle(){const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});return signInWithPopup(auth,provider);}
-export const logout=()=>signOut(auth);export const observe=fn=>onAuthStateChanged(auth,fn);
-export async function resolveRole(){for(const role of ['nico','ben']){try{const hit=await getDocFromServer(doc(db,'task_recap_seen',role));if(hit.exists()&&hit.data().viewer_role===role)return role;}catch(e){if(e.code!=='permission-denied')throw e;}}throw Error('Ce compte Google n’est pas autorisé dans Ivalis Atelier.');}
+function browserStorage(){try{return globalThis.localStorage;}catch{return null;}}
+export const logout=()=>{forgetRole(browserStorage());return signOut(auth);};export const observe=fn=>onAuthStateChanged(auth,fn);
+export function resolveRole(user=auth.currentUser){return resolveVerifiedRole({uid:user?.uid,storage:browserStorage(),check:async role=>{const hit=await getDocFromServer(doc(db,'task_recap_seen',role));return hit.exists()&&hit.data().viewer_role===role;}});}
 const ref=(c,id)=>doc(db,c,id);const unpack=s=>s.exists()?s.data():null;
 export const store={
  get:async(c,id)=>unpack(await getDocFromServer(ref(c,id))),

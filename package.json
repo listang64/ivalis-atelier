@@ -5,7 +5,7 @@
     "build": "node build.mjs",
     "test": "node --test test.mjs",
     "build:firebase": "node build-firebase.mjs",
-    "test:firebase": "node --test firebase-web/api.test.js",
+    "test:firebase": "node --test firebase-web/api.test.js firebase-web/role.test.js firebase-web/bootstrap.test.js",
     "test:firebase-rules": "firebase emulators:exec --project demo-ivalis-atelier --only firestore --config firebase-web/firebase.test.json \"node --test --test-concurrency=1 firebase-web/rules.test.js mcp-firebase/rules.test.js\"",
     "test:mcp": "node --test mcp-firebase/worker.test.js"
   },
