@@ -1,0 +1,193 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>Ivalis · Atelier</title><meta name="atelier-release" content="__ATELIER_RELEASE__"><link rel="stylesheet" href="/style.css?v=__ATELIER_RELEASE__"><script type="module" src="/app.js?v=__ATELIER_RELEASE__"></script><script type="module" src="/prompts.js?v=__ATELIER_RELEASE__"></script><script type="module" src="/questions.js?v=__ATELIER_RELEASE__"></script><script type="module" src="/sheets.js?v=__ATELIER_RELEASE__"></script><script type="module" src="/updates.js?v=__ATELIER_RELEASE__"></script><script type="module" src="/lore.js?v=__ATELIER_RELEASE__"></script><script type="module" src="/muse.js?v=__ATELIER_RELEASE__"></script></head><body>
+<header class="bar"><a class="brand" href="/" aria-label="Ivalis · Atelier"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 37 12v16L20 38 3 28V12Z M20 8l11 6-11 17-11-17z M20 8v23"/></svg><span>IVALIS <b>/</b> ATELIER</span></a>
+<nav class="sections" aria-label="Sections de l’atelier"><a href="#tableau" id="boardNav" aria-current="page">Tableau</a><a href="#actu" id="newsNav">Actu IA</a><a href="#prompts" id="promptsNav">Prompts</a><a href="#lore" id="loreNav">LORE</a><a href="#patch-note" id="patchNav">Patch note</a></nav>
+<div class="bar-actions"><span id="sync" class="sync" role="status">Connexion…</span><button id="museOpen" type="button" title="Assistant IA · MCP" aria-label="Assistant IA · MCP" hidden><span class="muse-full">Assistant IA · </span>MCP</button><button class="primary" id="new" type="button">＋ Ajouter une tâche</button></div></header>
+<aside id="taskPreview" class="task-preview" aria-label="Aperçu de la tâche" hidden></aside>
+<main><div id="boardView"><section class="intro"><div><p class="eyebrow">ESPACE DE DÉVELOPPEMENT</p><div class="board-title-row"><h1>La carte du projet</h1><div id="boardSpaces" class="seg board-spaces" role="group" aria-label="Espaces du projet"><button type="button" class="active" aria-pressed="true" data-space="core">Noyau du projet</button><button type="button" aria-pressed="false" data-space="ideas">Idées en vrac</button></div></div><p id="boardSubtitle">Une branche par secteur. Un cap pour chacun.</p></div><div class="metrics" aria-label="Résumé du tableau"><div><b id="openCount">0</b><span>ouvertes</span></div><button id="quickDoing" type="button" aria-pressed="false" aria-controls="map"><b id="doingCount">0</b><span>en cours</span></button><button id="quickUrgent" type="button" aria-pressed="false" aria-controls="map"><b id="urgentCount">0</b><span>urgentes</span></button></div></section>
+<section class="toolbar" aria-label="Filtres du tableau"><div class="seg" id="owners" aria-label="Filtrer par responsable"><button type="button" class="active" aria-pressed="true" data-owner="all">Tous</button><button type="button" aria-pressed="false" data-owner="nico">Nico</button><button type="button" aria-pressed="false" data-owner="ben">Ben</button><button type="button" aria-pressed="false" data-owner="both">À deux</button><button type="button" aria-pressed="false" data-owner="none">Non assigné</button></div><div class="extras"><label class="sr" for="search">Rechercher</label><input id="search" type="search" placeholder="Rechercher…"><label class="sr" for="statusFilter">Statut</label><select id="statusFilter"><option value="all">Tous les statuts</option><option value="open">Tâches ouvertes</option><option value="todo">À faire</option><option value="doing">En cours</option><option value="testing">À tester</option><option value="done">Validé</option></select><button id="mode" type="button" aria-pressed="false">Vue liste</button><button id="prioritySort" type="button" aria-pressed="false">Trier par priorité</button><button id="doneToggle" type="button" aria-controls="doneDock">Masquer les tâches validées</button></div></section>
+<div id="alert" class="alert" hidden></div>
+<section class="map" id="map" aria-label="Arbre des tâches"><svg class="wires" id="wires" aria-hidden="true"></svg><div class="crown" id="crown"><div class="orb" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M32 4 56 18v28L32 60 8 46V18Z M32 12 48 21 32 48 16 21Z M32 12v36 M16 21h32"/></svg></div><strong>IVALIS</strong><small id="crownSpace">NOYAU DU PROJET</small></div><div class="branches" id="branches"></div><section id="doneDock" class="done-dock" aria-labelledby="doneHeading" hidden><div class="done-header"><h2 id="doneHeading"><span aria-hidden="true">✓</span> Tâches validées</h2><span id="doneCount"></span></div><div class="done-sectors" id="doneSectors" aria-label="Catégories des tâches validées"></div></section></section>
+<footer><span id="count" aria-live="polite"></span><div class="legend"><span class="urgent">Urgente</span><span class="high">Haute</span><span class="normal">Normale</span><span class="low">Basse</span></div></footer></div>
+<section id="newsView" class="journal" aria-labelledby="newsTitle" hidden>
+  <div class="journal-hero"><p class="eyebrow">LA VEILLE DU DIMANCHE</p><h1 id="newsTitle">Actu IA</h1><p>Le journal de la semaine. À lire sur téléphone ou à garder en PDF.</p></div>
+  <section class="journal-archive" aria-labelledby="archiveHeading"><h2 id="archiveHeading">Les éditions</h2><p id="newsStatus" role="status">Chargement…</p><ul id="newsIssues"></ul><button id="newsRetry" type="button" hidden>Réessayer</button></section>
+</section>
+<section id="patchView" class="journal" aria-labelledby="patchTitle" hidden>
+  <div class="journal-hero"><p class="eyebrow">MISES À JOUR DU JEU</p><h1 id="patchTitle">Patch note</h1></div>
+  <div class="patch-list"><!-- PATCH_NOTES --></div>
+</section>
+<section id="promptsView" class="prompt-workshop" aria-labelledby="promptsTitle" hidden>
+  <div class="prompt-hero"><p class="eyebrow">CARNET PARTAGÉ</p><h1 id="promptsTitle">Prompts</h1><p>Préparez vos instructions à deux, puis emportez-les en une seule liste.</p></div>
+  <div class="prompt-toolbar">
+    <button id="promptSelect" type="button" aria-pressed="false" disabled>Sélectionner</button>
+    <div class="q-strip" role="group" aria-label="Mes groupes de questions">
+      <div id="qGroups"></div>
+      <button id="qAdd" type="button" title="Créer un groupe de questions privé">＋ Questions</button>
+    </div>
+    <div id="promptBulk" class="prompt-bulk" hidden>
+      <span id="promptCount" aria-live="polite"></span>
+      <button id="promptCopy" type="button" class="primary">Copier</button>
+      <button id="promptCut" type="button">Couper</button>
+      <button id="promptGroup" type="button">Regrouper</button>
+      <button id="promptDelete" type="button" class="danger-subtle">Supprimer</button>
+    </div>
+  </div>
+  <p id="qWarning" role="alert" hidden>Questions indisponibles. <button id="qRetry" type="button">Réessayer</button></p>
+  <p id="promptNotice" role="status">Chargement…</p>
+  <button id="promptRetry" type="button" hidden>Réessayer</button>
+  <div class="prompt-spaces">
+    <section class="prompt-space" data-person="nico" aria-labelledby="promptNicoTitle"><header><h2 id="promptNicoTitle">Nico</h2><button id="promptAddNico" type="button" disabled>＋ Ajouter un prompt</button></header><div id="promptNico"></div></section>
+    <section class="prompt-space" data-person="ben" aria-labelledby="promptBenTitle"><header><h2 id="promptBenTitle">Ben</h2><button id="promptAddBen" type="button" disabled>＋ Ajouter un prompt</button></header><div id="promptBen"></div></section>
+  </div>
+</section>
+<section id="loreView" class="prompt-workshop lore-view" aria-labelledby="loreTitle" hidden>
+  <div class="prompt-hero lore-hero">
+    <div><p class="eyebrow">CARNET D’IVALIS</p><h1 id="loreTitle">LORE</h1><p>Proposez vos idées, votez de 1 à 5 et voyez lesquelles prennent racine.</p></div>
+    <button id="loreNew" class="primary" type="button" disabled>＋ Proposer une idée</button>
+  </div>
+  <div class="lore-toolbar">
+    <div class="seg" role="group" aria-label="Voir les idées de lore">
+      <button id="loreActive" type="button" aria-pressed="true" class="active">Idées</button>
+      <button id="loreArchived" type="button" aria-pressed="false">Archives</button>
+    </div>
+    <span class="lore-order">Tri par moyenne dans chaque rubrique</span>
+  </div>
+  <p id="loreStatus" role="status">Chargement…</p>
+  <button id="loreRetry" type="button" hidden>Réessayer</button>
+  <div id="loreTree" class="lore-tree"></div>
+</section>
+</main>
+<dialog id="museDialog" aria-labelledby="museTitle"><header><div><p class="eyebrow">ACCÈS EXTERNE</p><h2 id="museTitle">Assistant IA · MCP</h2></div><button id="museClose" type="button" aria-label="Fermer">×</button></header>
+<p>Une clé personnelle permet à Muse de lire, ajouter et corriger le contenu de l’Atelier et publier ses rapports PDF. L’Atelier reste privé ; révoque une clé à tout moment. Aucune suppression de contenu ni modification des accès par le MCP.</p>
+<div class="muse-fields"><label>Nom de l’assistant<input id="museLabel" value="Muse" maxlength="60" autocomplete="off"></label><button id="museCreate" type="button" class="primary">Créer une clé API</button></div>
+<div id="museKeyBox" hidden><label>Clé secrète (affichée une seule fois)<textarea readonly id="museSecret" rows="3" spellcheck="false"></textarea></label><p>À coller uniquement dans le coffre-fort sécurisé de Muse.</p><button id="museCopyKey" type="button">Copier la clé</button></div>
+<ul id="museKeys"></ul><div class="actions"><button id="museCopyUrl" type="button">Copier l’URL MCP</button><button id="museCopyPrompt" type="button" class="primary">Copier le prompt Muse</button></div>
+<details><summary>Voir les instructions</summary><textarea id="musePromptText" readonly rows="6"></textarea></details><p id="museStatus" role="status">Chargement…</p></dialog>
+<dialog id="loreDialog" aria-labelledby="loreDialogTitle">
+  <form id="loreForm">
+    <header><h2 id="loreDialogTitle">Proposer une idée</h2><button id="loreClose" type="button" aria-label="Fermer">×</button></header>
+    <p id="loreAuthor"></p>
+    <label>Rubrique<select name="category" required>
+      <option value="world">Monde</option><option value="characters">Personnages</option>
+      <option value="scenarios">Scénarios</option><option value="other">Autre</option>
+    </select></label>
+    <label>Titre<input name="title" maxlength="100" required></label>
+    <label>L’idée <span class="lore-optional">(facultatif)</span><textarea name="details" maxlength="4000" rows="4"></textarea></label>
+    <fieldset class="lore-rating"><legend>Ta note de départ <span>(obligatoire)</span></legend>
+      <label><input type="radio" name="rating" value="1" required><span>1</span></label>
+      <label><input type="radio" name="rating" value="2" required><span>2</span></label>
+      <label><input type="radio" name="rating" value="3" required><span>3</span></label>
+      <label><input type="radio" name="rating" value="4" required><span>4</span></label>
+      <label><input type="radio" name="rating" value="5" required><span>5</span></label>
+    </fieldset>
+    <p id="loreFormError" class="lore-error" role="alert" hidden></p>
+    <div class="actions"><button id="loreSubmit" class="primary" type="submit">Ajouter l’idée</button></div>
+  </form>
+</dialog>
+<dialog id="qDialog" aria-labelledby="qTitle">
+  <header><div><p class="eyebrow" id="qKicker"></p><h2 id="qTitle"></h2></div><button id="qClose" type="button" aria-label="Fermer">×</button></header>
+  <div id="qBody"></div>
+  <p id="qStatus" role="status"></p>
+  <div class="actions" id="qActions"></div>
+</dialog>
+<dialog id="promptDialog" aria-labelledby="promptDialogTitle">
+  <form id="promptForm"><header><h2 id="promptDialogTitle"></h2><button id="promptClose" type="button" aria-label="Fermer">×</button></header>
+    <label id="promptNameLabel">Nom du groupe<input id="promptName" maxlength="80"></label>
+    <label id="promptTextLabel">Prompt<textarea id="promptText" rows="6" maxlength="4000" placeholder="Écris ton prompt, sans ajouter le tiret."></textarea></label>
+    <label id="promptFolderLabel">Groupe<select id="promptFolder"></select></label>
+    <p id="promptConfirm" hidden></p>
+    <p id="promptError" role="alert"></p>
+    <div class="actions"><button id="promptCancel" type="button">Annuler</button><button id="promptSave" type="submit" class="primary">Enregistrer</button></div>
+  </form>
+</dialog>
+<dialog id="dialog"><form id="form"><header><div><p class="eyebrow">ATELIER IVALIS</p><h2 id="modalTitle" tabindex="-1">Nouvelle tâche</h2></div><button id="dismiss" type="button" aria-label="Fermer">×</button></header>
+<label>Titre<input name="title" maxlength="100" required placeholder="Ex. Vérifier la fin d’un combat"></label>
+<div class="fields"><label>Espace<select name="space"><option value="core">Noyau du projet</option><option value="ideas">Idées en vrac</option></select></label><label>Secteur<select name="sector"><option value="rp">RP & récit</option><option value="combat">Combat</option><option value="interface">Interface</option><option value="mecanique">Mécaniques</option></select></label><label>Responsable<select name="owner"><option value="none">Non assigné</option><option value="nico">Nico</option><option value="ben">Ben</option><option value="both">À deux</option></select></label><label>Priorité<select name="priority"><option value="urgent">Urgente</option><option value="high">Haute</option><option value="normal" selected>Normale</option><option value="low">Basse</option></select></label><label>Statut<select name="status"><option value="todo">À faire</option><option value="doing">En cours</option><option value="testing">À tester</option><option value="done">Validé</option></select></label></div>
+<div class="note-field"><div class="note-tools"><label for="taskNoteInput">Notes</label><div class="note-tool-actions"><button id="taskNoteRed" type="button" class="note-color" title="Sélectionne du texte puis appuie sur c">Mettre en rouge</button><button id="taskNoteExpand" type="button" class="task-preview-expand" aria-label="Agrandir et modifier la note" title="Agrandir et modifier la note" aria-haspopup="dialog" aria-controls="noteDialog"></button></div></div><div class="note-input-wrap"><textarea id="taskNoteInput" name="description" rows="3" maxlength="4000" placeholder="Contexte, blocage ou résultat attendu…" spellcheck="true"></textarea></div></div>
+<div class="fields"><label>Échéance<input type="date" name="due"></label><label>Lien utile<input type="url" name="link" maxlength="600" placeholder="https://…"></label></div>
+<section id="taskSheets" class="task-sheets" aria-labelledby="taskSheetsTitle">
+  <div class="task-sheets-head"><h3 id="taskSheetsTitle">Tableurs liés</h3><button id="taskSheetAdd" type="button" hidden>＋ Ajouter un tableur</button></div>
+  <p id="taskSheetsStatus" role="status">Enregistre la tâche pour y lier un tableur.</p>
+  <ul id="taskSheetsList"></ul>
+</section>
+<p id="modalError" role="alert"></p>
+<div id="deleteCheck" class="delete-check" role="group" aria-labelledby="deletePrompt" hidden>
+  <p id="deletePrompt"></p>
+  <div class="actions"><button id="keepTask" type="button">Garder la tâche</button><button id="confirmDelete" class="danger-solid" type="button">Confirmer la suppression</button></div>
+</div>
+<div class="actions" id="editActions"><button id="removeTask" type="button" class="danger-subtle" hidden>Supprimer la tâche</button><a id="openLink" target="_blank" rel="noopener noreferrer" hidden>Ouvrir le lien ↗</a><button type="button" id="cancel">Annuler</button><button type="submit" class="primary" id="save">Enregistrer</button></div></form></dialog>
+<dialog id="doneDialog" class="done-dialog" aria-labelledby="doneDialogTitle" aria-describedby="doneDialogSummary">
+  <header><div><p class="eyebrow">TÂCHES VALIDÉES</p><h2 id="doneDialogTitle"></h2></div><button id="closeDoneDialog" type="button" aria-label="Fermer les tâches validées">×</button></header>
+  <div class="done-dialog-content"><p id="doneDialogSummary"></p><div class="done-cards" id="doneCards"></div></div>
+</dialog>
+
+<dialog id="noteDialog" aria-labelledby="noteDialogTitle">
+  <header><div><p class="eyebrow">NOTE DE TÂCHE</p><h2 id="noteDialogTitle" tabindex="-1">Notes</h2></div><button type="button" id="closeNoteDialog" aria-label="Fermer la note">×</button></header>
+  <div class="note-field note-expanded-field">
+    <div class="note-tools"><label for="largeNoteInput">Notes</label><button id="largeNoteRed" type="button" class="note-color" title="Sélectionne du texte puis appuie sur c">Mettre en rouge</button></div>
+    <div class="note-input-wrap"><textarea id="largeNoteInput" maxlength="4000" placeholder="Écris ta note ici…" spellcheck="true"></textarea></div>
+  </div>
+  <p id="noteDraftHint" hidden>Les changements seront enregistrés avec la fiche de la tâche.</p>
+  <p id="noteDialogError" role="alert"></p>
+  <div class="actions"><button type="button" id="cancelLargeNote">Annuler</button><button type="button" id="saveLargeNote" class="primary">Enregistrer la note</button></div>
+</dialog>
+<dialog id="sheetDialog" aria-labelledby="sheetTitle">
+  <header class="sheet-header"><div><p class="eyebrow">TABLEUR LIÉ</p><h2 id="sheetTitle">Tableur</h2><p id="sheetParent" class="sheet-helper"></p></div><button id="sheetClose" type="button" aria-label="Fermer le tableur">×</button></header>
+  <div class="sheet-names">
+    <label class="sheet-name">Nom du tableur<input id="sheetName" maxlength="80" autocomplete="off" placeholder="Ex. Équilibrage des combats"></label>
+  </div>
+  <div class="sheet-tools" aria-label="Commandes du tableur">
+    <button id="sheetSelect" type="button" aria-pressed="false">Sélectionner</button>
+    <div class="sheet-format" role="group" aria-label="Mise en forme de la sélection">
+      <button type="button" id="sheetPaint" aria-label="Pot de peinture" title="Couleur des cellules ou du texte" aria-expanded="false" aria-controls="sheetPalette" disabled>
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 12 9-9 8 8-9 9a2 2 0 0 1-3 0l-5-5a2 2 0 0 1 0-3ZM5 2l7 7M4 12h15"/><path d="M21 15q-4 6 0 6t0-6" fill="currentColor"/></svg>
+      </button>
+      <button type="button" data-format="bold" aria-label="Gras" aria-pressed="false" aria-keyshortcuts="Control+b Meta+b" title="Gras (Ctrl ou ⌘ + B)" disabled><b>G</b></button>
+      <button type="button" data-format="italic" aria-label="Italique" aria-pressed="false" aria-keyshortcuts="Control+i Meta+i" title="Italique (Ctrl ou ⌘ + I)" disabled><i>I</i></button>
+      <button type="button" data-format="underline" aria-label="Souligné" aria-pressed="false" aria-keyshortcuts="Control+u Meta+u" title="Souligné (Ctrl ou ⌘ + U)" disabled><u>S</u></button>
+    </div>
+    <button id="sheetHeadings" type="button" disabled>Griser en titre</button>
+    <button id="sheetMerge" type="button" disabled>Fusionner</button>
+    <button id="sheetSize" type="button" aria-controls="sheetSizing" aria-expanded="false">Taille des cases</button>
+    <button id="sheetRemoveAxis" class="danger-subtle" type="button" hidden>Supprimer la ligne</button>
+    <div class="sheet-zoom" role="group" aria-label="Zoom du tableau">
+      <button id="sheetZoomOut" type="button" aria-label="Dézoomer">−</button>
+      <input id="sheetZoom" aria-label="Zoom du tableau (pourcentage)" type="range" min="50" max="200" step="5" value="100">
+      <button id="sheetZoomReset" type="button" aria-label="Réinitialiser le zoom">100 %</button>
+      <button id="sheetZoomIn" type="button" aria-label="Zoomer">+</button>
+    </div>
+    <span id="sheetSelection" aria-live="polite"></span>
+  </div>
+  <div id="sheetPalette" class="sheet-palette" role="group" aria-label="Pot de peinture" hidden>
+    <div class="sheet-format"><button type="button" data-paint="fill" aria-pressed="true">Cellule</button><button type="button" data-paint="color" aria-pressed="false">Texte</button></div>
+    <div id="sheetSwatches"></div>
+    <label title="Couleur personnalisée"><span class="sr">Couleur personnalisée</span><input id="sheetCustom" type="color" value="#b4a1ff"></label>
+    <button type="button" id="sheetResetColor">Par défaut</button>
+    <button type="button" id="sheetPaletteClose" aria-label="Fermer les couleurs">×</button>
+  </div>
+  <div id="sheetSizing" class="sheet-sizing" hidden>
+    <label>Modifier <select id="sheetSizeAxis"><option value="width">Largeur</option><option value="height">Hauteur</option></select></label>
+    <label><span id="sheetSizeIndexLabel">Colonne</span> <select id="sheetSizeIndex"></select></label>
+    <label>Taille (px) <input id="sheetSizeValue" type="number" step="1" inputmode="numeric" min="70" max="480"></label>
+    <button id="sheetSizeApply" type="button">Appliquer</button>
+    <button id="sheetSizeAuto" type="button">Taille automatique</button>
+  </div>
+  <div id="sheetGrid" class="sheet-scroll" aria-label="Grille du tableur"></div>
+  <details class="sheet-guide"><summary>Aide et formules</summary><p>Touche une case pour écrire. Les colonnes s’élargissent puis le texte passe à la ligne et la hauteur s’ajuste. Maj + Entrée ajoute un saut de ligne. Utilise le pot pour colorer le fond ou le texte, et G, I, S pour le gras, l’italique et le soulignement (Ctrl ou ⌘ avec B, I ou U). Ces outils s’appliquent aussi à plusieurs cases sélectionnées. Les « + » à droite et en bas ajoutent une colonne ou une ligne. Pour griser plusieurs titres, touche « Sélectionner », choisis les cases, puis « Griser en titre ». Sur ordinateur, le clic molette applique aussi le style. La touche Suppr vide les cases sélectionnées sans enlever leur style. Pour fusionner, sélectionne un rectangle de cases, puis touche « Fusionner ». Seule la case en haut à gauche peut contenir du texte avant la fusion. Pour agrandir une colonne ou une ligne, utilise « Taille des cases ». Pour la supprimer, sélectionne son en-tête (A, B… ou 1, 2…) et confirme. Le zoom n’affecte que la grille.</p><p>Tu peux coller une plage copiée d’Excel. Exemples de calcul : <code>=A1*B1</code>, <code>=SOMME(A1:A5)</code>, <code>=MOYENNE(A1:A5)</code>. Pour une décimale dans une formule, utilise un point.</p></details>
+  <p id="sheetStatus" role="status"></p>
+  <div id="sheetConfirm" class="delete-check" hidden><p id="sheetConfirmText"></p><div class="actions"><button id="sheetKeep" type="button">Annuler</button><button id="sheetConfirmAction" type="button" class="danger-solid"></button></div></div>
+  <div class="actions sheet-actions"><button id="sheetDelete" type="button" class="danger-subtle" hidden>Supprimer le tableur</button><button id="sheetExport" type="button">Exporter Excel</button><button id="sheetSave" type="button" class="primary">Enregistrer</button></div>
+</dialog>
+<dialog id="recapDialog" aria-labelledby="recapTitle" aria-describedby="recapIntro">
+  <div class="recap-content">
+    <header class="recap-head"><div><p class="eyebrow">DEPUIS TON DERNIER PASSAGE</p><h2 id="recapTitle">Les nouveautés</h2></div><button id="recapClose" type="button" aria-label="Fermer le récapitulatif" autofocus>×</button></header>
+    <p id="recapIntro"></p>
+    <div id="recapSections">
+      <section id="recapNew" class="recap-section" hidden><h3>Nouvelles tâches</h3><ul id="recapItems"></ul></section>
+      <section id="recapValidated" class="recap-section" hidden><h3>Tâches validées</h3><ul id="recapValidatedItems"></ul></section>
+      <section id="recapPatches" class="recap-section" hidden><h3>Patch notes publiées</h3><ul id="recapPatchItems"></ul></section>
+    </div>
+    <div class="actions"><button id="recapContinue" type="button" class="primary">Continuer</button></div>
+  </div>
+</dialog>
+</body></html>

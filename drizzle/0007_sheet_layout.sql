@@ -1,0 +1,1 @@
+ALTER TABLE task_sheets ADD COLUMN layout TEXT NOT NULL DEFAULT '{}';

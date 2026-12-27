@@ -1,0 +1,14 @@
+import {renderPatchNotes} from './patch-notes.mjs';
+import {createHash} from 'node:crypto';
+import {readFileSync as read, writeFileSync as write, mkdirSync as mkdir, cpSync as cp, rmSync as rm} from 'node:fs';
+rm('dist',{recursive:true,force:true});
+mkdir('dist/server',{recursive:true}); mkdir('dist/.openai',{recursive:true});
+const assets=Object.fromEntries(['index.html','app.js','style.css','updates.js','prompts.js','questions.js','sheets.js','sheet-math.js','sheet-export.js','sheet-layout.js','note-colors.js','notes.js','lore.js','muse.js'].map(n=>['/'+n,read('web/'+n,'utf8')]));
+const notes=JSON.parse(read('patch-notes.json','utf8'));
+assets['/index.html']=assets['/index.html'].replace('<!-- PATCH_NOTES -->',()=>renderPatchNotes(notes));
+const worker=read('web/note-colors.js','utf8').replace(/^export /gm,'')+'\n'+read('web/sheet-layout.js','utf8').replace(/^export /gm,'')+'\n'+read('worker/sheets.js','utf8')+'\n'+read('worker/questions.js','utf8')+'\n'+read('worker/lore.js','utf8')+'\n'+read('worker/muse.js','utf8')+'\n'+read('worker/index.js','utf8');
+const recapPatches=JSON.stringify(notes.map(({version,date,title})=>({version,date,title})).sort((a,b)=>a.version-b.version));
+const release=createHash('sha256').update(JSON.stringify(assets)).update(recapPatches).update(worker).digest('hex').slice(0,20);
+assets['/index.html']=assets['/index.html'].replaceAll('__ATELIER_RELEASE__',release);
+write('dist/server/index.js','const release = '+JSON.stringify(release)+';\nconst assets = '+JSON.stringify(assets)+';\nconst recapPatches = '+recapPatches+';\n'+worker);
+cp('.openai/hosting.json','dist/.openai/hosting.json'); cp('drizzle','dist/drizzle',{recursive:true});
