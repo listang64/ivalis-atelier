@@ -29,7 +29,7 @@ export async function authenticateRaw(key,{fetcher=(...args)=>fetch(...args)}={}
  if(!result.ok)throw error('Clé Ivalis invalide ou révoquée.',result.status===400||result.status===401?401:503);
  const {localId,idToken}=await result.json();if(!localId||!idToken)throw error('Authentification indisponible.',503);const store=firestoreStore(idToken,{fetcher});let grant;try{grant=await store.get('mcp_keys',localId);}catch{throw error('Clé non autorisée ou révoquée.',401);}
  if(!grant||grant.active!==true||!['muse','journal'].includes(grant.scope))throw error('Clé non autorisée ou révoquée.',401);
- return{uid:localId,scope:grant.scope,store};
+ return{uid:localId,scope:grant.scope,ownerUid:grant.owner_uid??null,store};
 }
 const encoder=new TextEncoder(),aad=encoder.encode('ivalis-atelier-mcp:v2');
 async function master(secret){if(!/^[a-f0-9]{64}$/.test(secret??''))throw error('Passerelle non configurée.',503);const raw=Uint8Array.from(secret.match(/../g),x=>parseInt(x,16));return crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);}

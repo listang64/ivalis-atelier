@@ -16,6 +16,8 @@ service cloud.firestore {
       allow list: if owner();
       allow create: if owner() && request.resource.data.keys().hasOnly(['label','scope','active','created_at']) && request.resource.data.scope == 'muse' && request.resource.data.active == true && text(request.resource.data.label,60) && request.resource.data.created_at is int;
       allow update: if owner() && resource.data.active == true && request.resource.data.active == false && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']);
+      // Nico's own session links a Muse key, once, to the Firebase account that receives its questions.
+      allow update: if owner() && resource.data.active == true && resource.data.scope == 'muse' && !('owner_uid' in resource.data) && request.resource.data.owner_uid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['owner_uid']);
     }
     function roleName() { return role() == 'nico' ? 'Nico' : 'Ben'; }
     function text(v,n) { return v is string && v.size() <= n; }
@@ -70,7 +72,18 @@ service cloud.firestore {
       allow update: if member() && validVote(request.resource.data,id) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating']);
     }
     function qOwn(d) { return d.owner_role == role() && d.owner_id == request.auth.uid; }
+    // An assistant's key only reaches the questions of the account it is linked to. It never answers, edits or deletes.
+    function keyOwner() { return get(/databases/$(database)/documents/mcp_keys/$(request.auth.uid)).data.get('owner_uid', ''); }
+    function askedByKey(d) { return muse() && keyOwner() != '' && d.owner_id == keyOwner(); }
+    function validQuestions(d,id) {
+      return d.keys().hasOnly(['id','owner_id','owner_role','title','questions','answers','created_at','completed_at','rev']) &&
+        d.id == id && id.matches('[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}') && d.owner_role == 'nico' &&
+        nonblank(d.title,80) && text(d.questions,65000) && d.questions.matches('(?s)\\[".+"\\]') &&
+        d.answers is string && d.answers.matches('\\[""(,""){0,29}\\]') && d.created_at is int && d.completed_at == null && d.rev == 1;
+    }
     match /question_groups/{id} {
+      allow get, list: if askedByKey(resource.data);
+      allow create: if askedByKey(request.resource.data) && validQuestions(request.resource.data,id);
       allow get, list: if member() && resource.data.owner_role == role();
       allow create: if member() && qOwn(request.resource.data) && request.resource.data.id == id && text(request.resource.data.title,80) && text(request.resource.data.questions,65000) && text(request.resource.data.answers,185000) && request.resource.data.rev == 1 && request.resource.data.completed_at == null;
       allow update: if member() && qOwn(resource.data) && qOwn(request.resource.data) && resource.data.completed_at == null && request.resource.data.rev == resource.data.rev + 1 && text(request.resource.data.answers,185000) && optionalTime(request.resource.data.completed_at) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers','completed_at','rev']);

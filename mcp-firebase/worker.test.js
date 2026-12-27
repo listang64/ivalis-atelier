@@ -20,3 +20,24 @@ test('patch notes append-only, validated and idempotent through MCP',async()=>{
  const listed=await handler(new Request(base+'/api/mcp',{method:'POST',headers:{Authorization:'Bearer muse','Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})}));
  assert.ok((await listed.json()).result.tools.some(t=>t.name==='publish_patch_note'));
 });
+
+test('question groups: linked owner, stable retry, answers only once validated, no private data of others',async()=>{
+ const linked={...muse,ownerUid:'nico-uid'},p={request_id:'questions-1',title:' Choix ',questions:[' Couleur ? ','Taille ?']};
+ await assert.rejects(()=>callTool('create_question_group',p,muse),/reliée/);
+ await assert.rejects(()=>callTool('create_question_group',p,{...linked,scope:'journal'}));
+ const g=await callTool('create_question_group',p,linked);assert.equal(g.created,true);assert.equal(g.status,'pending');
+ const row=await store.get('question_groups',g.id);assert.deepEqual({...row,created_at:0},{id:g.id,owner_id:'nico-uid',owner_role:'nico',title:'Choix',questions:'["Couleur ?","Taille ?"]',answers:'["",""]',created_at:0,completed_at:null,rev:1});
+ const again=await callTool('create_question_group',p,linked);assert.equal(again.id,g.id);assert.equal(again.created,false);
+ await assert.rejects(()=>callTool('create_question_group',{...p,title:'Autre'},linked),/request_id/);
+ for(const bad of [{title:' '},{questions:[' ']},{questions:[1]},{questions:['x'.repeat(2001)]}])await assert.rejects(()=>callTool('create_question_group',{...p,request_id:'questions-2',...bad},linked));
+ map.set('question_groups/ben',{...row,id:'ben',owner_id:'ben-uid',owner_role:'ben'});
+ assert.deepEqual((await callTool('list_question_groups',{},linked)).map(x=>x.id),[g.id]);
+ await assert.rejects(()=>callTool('get_question_group',{id:'ben'},linked),/introuvable/);
+ map.set('question_groups/'+g.id,{...row,answers:'["Bleu",""]',rev:2});
+ let read=await callTool('get_question_group',{id:g.id},linked);assert.equal(read.status,'in_progress');assert.deepEqual(read.questions,[{question:'Couleur ?'},{question:'Taille ?'}]);
+ map.set('question_groups/'+g.id,{...row,answers:'["Bleu","Grande"]',completed_at:5,rev:3});
+ read=await callTool('get_question_group',{id:g.id},linked);assert.equal(read.status,'completed');assert.equal(read.questions[1].answer,'Grande');
+ assert.equal((await callTool('list_question_groups',{status:'pending'},linked)).length,0);
+ assert.equal((await rpc('create_question_group',p,'journal')).status,403);
+ assert.ok((await (await rpc('delete_question_group',{id:g.id})).json()).error);
+});

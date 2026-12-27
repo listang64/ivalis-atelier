@@ -5,7 +5,7 @@ import {publishPDF,pdfBytes,requestPDF,reportMeta,validDate} from './reports.js'
 const headers={'Cache-Control':'no-store','Content-Type':'application/json','X-Content-Type-Options':'nosniff'};
 const json=(v,status=200)=>Response.json(v,{status,headers});
 const pick=(a,fields)=>Object.fromEntries(Object.keys(fields).filter(k=>Object.hasOwn(a,k)).map(k=>[k,a[k]]));
-const serverInfo={name:'ivalis-atelier-muse',version:'2.1.1'},capabilities={tools:{}};
+const serverInfo={name:'ivalis-atelier-muse',version:'2.2.0'},capabilities={tools:{}};
 const versions=['2026-07-28','2025-11-25','2025-06-18','2025-03-26'];
 const filter=(rows,a,keys)=>rows.filter(row=>keys.every(k=>a[k]===undefined||a[k]===row[k]));
 export async function callTool(name,a,agent){
@@ -47,6 +47,24 @@ export async function callTool(name,a,agent){
   try{await store.create('patch_notes',id,note);}catch(e){const current=await store.get('patch_notes',id);if(current){museAssert(same(current),'Cette version existe déjà. Aucun écrasement.',409);return result(false);}throw e;}
   const saved=await store.get('patch_notes',id);museAssert(same(saved),'Publication non confirmée. Relis avant de réessayer.',503);
   return result(true);
+ }
+ if(['create_question_group','list_question_groups','get_question_group'].includes(name)){
+  // Questions belong to the real Firebase account of Nico, linked to the key by the site, never to the technical account.
+  const owner=agent.ownerUid;museAssert(agent.scope==='muse','Clé Muse requise.',403);
+  museAssert(typeof owner==='string'&&owner,'Cette clé n’est pas encore reliée au compte de Nico : Nico doit ouvrir une fois l’Atelier avec son compte Google, puis réessayer.',403);
+  const mine=x=>x&&x.owner_id===owner&&x.owner_role==='nico';
+  const view=x=>{const answered=JSON.parse(x.answers).filter(v=>v.trim()).length;return {id:x.id,title:x.title,status:x.completed_at?'completed':answered?'in_progress':'pending',count:JSON.parse(x.questions).length,answered,created_at:x.created_at,completed_at:x.completed_at};};
+  if(name==='list_question_groups')return filter((await store.list('question_groups',['owner_id','==',owner])).filter(mine).map(view),a,['status']).sort((x,y)=>y.created_at-x.created_at);
+  if(name==='get_question_group'){let x;try{x=await store.get('question_groups',a.id);}catch(e){if(e.status!==403&&e.code!=='permission-denied')throw e;}museAssert(mine(x),'Groupe introuvable.',404);const answers=JSON.parse(x.answers);return {...view(x),questions:JSON.parse(x.questions).map((question,i)=>({question,...(x.completed_at?{answer:answers[i]}:{})}))};}
+  const validText=(v,n)=>typeof v==='string'&&v.trim().length>0&&v.length<=n;
+  museAssert(validText(a.title,80)&&a.questions.length>=1&&a.questions.length<=30&&a.questions.every(q=>validText(q,2000)),'Indique un titre et 1 à 30 questions de 2 000 caractères maximum.');
+  const id=await stable(name,a.request_id),title=a.title.trim(),questions=JSON.stringify(a.questions.map(q=>q.trim()));
+  museAssert(questions.length<=65000,'Questions trop longues.');
+  const row={id,owner_id:owner,owner_role:'nico',title,questions,answers:JSON.stringify(a.questions.map(()=>'')),created_at:Date.now(),completed_at:null,rev:1};
+  // An existing document is refused by the rules, so a retry reads it back instead of writing twice.
+  try{await store.create('question_groups',id,row);return {...view(row),created:true};}
+  catch(e){let old;try{old=await store.get('question_groups',id);}catch{throw e;}if(!old)throw e;
+   museAssert(mine(old)&&old.title===title&&old.questions===questions,'Cette référence request_id sert déjà à un autre groupe.',409);return {...view(old),created:false};}
  }
  if(name==='list_reports')return api('/api/news');
  if(name==='publish_report')return publishPDF(store,'muse',a.date,pdfBytes(a.pdf_base64),uid);
