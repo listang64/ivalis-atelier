@@ -3,3 +3,5 @@ main = "worker.js"
 compatibility_date = "2026-12-27"
 workers_dev = true
 # Required runtime secret: MCP_MASTER_KEY (32 random bytes, hex). Never commit its value.
+
+preview_urls = false
