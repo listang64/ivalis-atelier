@@ -1,0 +1,72 @@
+import {payload,notePayload,promptPayload,parseSheet} from './validators.js';
+const uuid=()=>crypto.randomUUID();
+const bad=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
+const conflict=()=>bad('Ce contenu a changé depuis son ouverture. Rien n’a été écrasé.',409);
+const notFound=()=>bad('Contenu introuvable.',404);
+const json=(body,status=200)=>Response.json(body,{status});
+const decode=x=>typeof x==='string'?JSON.parse(x):x;
+const active=row=>row&&!row.deleted_at;
+const roles={nico:'Nico',ben:'Ben'};
+const sheetMeta=s=>({id:s.id,title:s.title,rows:s.row_count,cols:s.col_count,rev:s.rev,updated_at:s.updated_at});
+const sheetFull=s=>({...sheetMeta(s),cells:decode(s.cells),headings:decode(s.headings),layout:decode(s.layout)});
+const promptLimit=700000;
+const allowedUUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const score=n=>Number.isInteger(n)&&n>=1&&n<=5;
+export function createAPI(store,{role,uid,release,now=()=>Date.now(),newId=uuid}={}){
+ if(!roles[role]||!uid)throw new Error('Authentification requise.');
+ const call=async(path,method='GET',input={})=>{
+  const t=now();
+  const get=(c,i)=>store.get(c,i),list=(c,where)=>store.list(c,where),tx=fn=>store.transaction(fn);
+  const next=async(tr)=>{const a=await tr.get('counters','recap');return {seq:(a?.seq??1000000)+1,old:a};};
+  const event=(tr,collection,counter,id)=>tr.set(collection,String(counter.seq),{seq:counter.seq,task_id:id,actor_id:uid,actor_role:role,created_at:t});
+  const counterWrite=(tr,c)=>tr.set('counters','recap',{seq:c.seq});
+  if(path==='/api/version'&&method==='GET')return json({release:await release()});
+  if(path==='/api/muse/keys')return json({error:'Le serveur MCP nécessite un hébergement serveur indépendant.'},403);
+  if(path==='/api/tasks'&&method==='GET'){
+   const [tasks,sheets]=await Promise.all([list('tasks'),list('task_sheets')]);const withSheet=new Set(sheets.filter(active).map(s=>s.task_id));
+   return json(tasks.filter(active).map(x=>({...x,status:x.status==='blocked'?'doing':x.status,has_sheets:withSheet.has(x.id)?1:0})).sort((a,b)=>b.updated_at-a.updated_at));
+  }
+  if(path==='/api/tasks'&&method==='POST'){
+   const p=payload(input);if(!p)bad('Vérifie les champs de la tâche.');const id=newId();
+   return tx(async tr=>{const c=await next(tr);const row={...p,id,space:p.space??'core',note_red:p.note_red===undefined?'[]':p.note_red,updated_at:t,validated_at:p.status==='done'?t:null,deleted_at:null,rev:1};
+    counterWrite(tr,c);tr.set('tasks',id,row);event(tr,'task_additions',c,id);if(p.status==='done')event(tr,'task_validations',c,id);return json({id},201);});
+  }
+  const sheetPath=path.match(/^\/api\/tasks\/([^/]+)\/sheets(?:\/([^/]+))?$/);
+  if(sheetPath){const [,parent,id]=sheetPath;if(!allowedUUID.test(parent)||id&&!allowedUUID.test(id))notFound();
+   if(method==='GET'){if(!active(await get('tasks',parent)))notFound();if(!id)return json((await list('task_sheets',['task_id','==',parent])).filter(active).map(sheetMeta).sort((a,b)=>b.updated_at-a.updated_at));const s=await get('task_sheets',id);if(!active(s)||s.task_id!==parent)notFound();return json(sheetFull(s));}
+   if(method==='POST'&&!id){const p=parseSheet(input);if(!p)bad('Vérifie les champs du tableur.');if((await list('task_sheets',['task_id','==',parent])).filter(active).length>=20)bad('Limite de 20 tableurs.',409);const newSheet=newId();return tx(async tr=>{if(!active(await tr.get('tasks',parent)))notFound();const row={id:newSheet,task_id:parent,title:p.title,row_count:p.rows,col_count:p.cols,cells:JSON.stringify(p.cells),headings:JSON.stringify(p.headings),layout:JSON.stringify(p.layout),rev:1,updated_at:t,deleted_at:null};tr.set('task_sheets',newSheet,row);return json(sheetFull(row),201);});}
+   if(id&&['PUT','DELETE'].includes(method))return tx(async tr=>{const task=await tr.get('tasks',parent),r=await tr.get('task_sheets',id);if(!active(task)||!active(r)||r.task_id!==parent)notFound();if(input.rev!==r.rev)conflict();if(method==='DELETE'){tr.set('task_sheets',id,{...r,deleted_at:t,rev:r.rev+1});return json({deleted:true});}const p=parseSheet(input);if(!p)bad('Vérifie les champs du tableur.');if(input.layout===undefined&&Object.keys(decode(r.layout??'{}')).length&&JSON.stringify(decode(r.layout))!==JSON.stringify({merges:[],widths:{},heights:{}}))conflict();const row={...r,title:p.title,row_count:p.rows,col_count:p.cols,cells:JSON.stringify(p.cells),headings:JSON.stringify(p.headings),layout:JSON.stringify(p.layout),rev:r.rev+1,updated_at:t};tr.set('task_sheets',id,row);return json(sheetFull(row));});
+   bad('Action inconnue.',405);
+  }
+  const taskPath=path.match(/^\/api\/tasks\/([^/]+)$/);
+  if(taskPath&&['PUT','PATCH','DELETE'].includes(method)){const id=taskPath[1];if(!allowedUUID.test(id))notFound();return tx(async tr=>{const row=await tr.get('tasks',id);if(!active(row))notFound();if(input.rev!==row.rev)conflict();let updated={...row,rev:row.rev+1};if(method==='DELETE'){updated.deleted_at=t;tr.set('tasks',id,updated);return json({id,deleted:true});}if(method==='PATCH'){const p=notePayload(input);if(!p)bad('Vérifie le texte de la note.');updated={...updated,...p,note_red:JSON.stringify(p.note_red),updated_at:t};tr.set('tasks',id,updated);return json({id});}const p=payload(input);if(!p)bad('Vérifie les champs de la tâche.');const valid=p.status==='done'&&row.status!=='done';const c=valid?await next(tr):null;updated={...updated,...p,space:p.space??row.space,note_red:p.note_red!==undefined?p.note_red:row.description===p.description?row.note_red:'[]',updated_at:t,validated_at:p.status!=='done'?null:valid?t:row.validated_at};if(c){counterWrite(tr,c);event(tr,'task_validations',c,id);}tr.set('tasks',id,updated);return json({id});});}
+  if(path==='/api/prompts'){
+   if(method==='GET'){const row=await get('prompt_notebook','1');if(!row)notFound();return json({rev:row.rev,...decode(row.contents)});}
+   if(method==='PUT'){const p=promptPayload(input);if(!p||new TextEncoder().encode(JSON.stringify(p)).length>promptLimit)bad('Vérifie le contenu du carnet.');return tx(async tr=>{const row=await tr.get('prompt_notebook','1');if(!row||row.rev!==input.rev)conflict();tr.set('prompt_notebook','1',{...row,rev:row.rev+1,contents:JSON.stringify(p)});return json({rev:row.rev+1,...p});});}
+  }
+  if(path==='/api/task-recap'){
+   if(method==='GET'){const [tasks,additions,validations,seen,patches]=await Promise.all([list('tasks'),list('task_additions'),list('task_validations'),get('task_recap_seen',role),list('patch_notes')]);const map=new Map(tasks.filter(active).map(x=>[x.id,x])),latest=new Map();for(const v of validations)latest.set(v.task_id,Math.max(latest.get(v.task_id)??0,v.seq));
+    const projection=({seq,created_at,task_id})=>{const x=map.get(task_id);return {seq,created_at,title:x.title,sector:x.sector,space:x.space};};
+    const a=additions.filter(x=>x.actor_role!==role&&x.seq>(seen?.through_seq??0)&&map.has(x.task_id)).sort((a,b)=>a.seq-b.seq),v=validations.filter(x=>x.actor_role!==role&&x.seq>(seen?.through_validation_seq??0)&&map.get(x.task_id)?.status==='done'&&latest.get(x.task_id)===x.seq).sort((a,b)=>a.seq-b.seq),p=patches.filter(x=>x.version>(seen?.through_patch_version??609)).sort((a,b)=>a.version-b.version);
+    const items=a.slice(0,150).map(projection),validated=v.slice(0,150).map(projection),unseen=p.slice(0,150).map(({version,date,title})=>({version,date,title}));return json({through:items.at(-1)?.seq??0,validationThrough:validated.at(-1)?.seq??0,patchThrough:unseen.at(-1)?.version??0,items:items.reverse(),validated:validated.reverse(),patches:unseen.reverse(),more:[a,v,p].some(x=>x.length>150)});}
+   if(method==='POST'){const {through=0,validationThrough=0,patchThrough=0}=input;if(![through,validationThrough,patchThrough].every(x=>Number.isSafeInteger(x)&&x>=0)||!(through||validationThrough||patchThrough))bad('Repère invalide.');return tx(async tr=>{const row=await tr.get('task_recap_seen',role);if(!row)notFound();tr.set('task_recap_seen',role,{...row,through_seq:Math.max(row.through_seq,through),through_validation_seq:Math.max(row.through_validation_seq,validationThrough),through_patch_version:Math.max(row.through_patch_version,patchThrough||609)});return json({seen:true});});}
+  }
+  const lorePath=path.match(/^\/api\/lore(?:\/([^/]+))?$/);
+  if(lorePath){const id=lorePath[1];if(id&&!allowedUUID.test(id))notFound();
+   if(method==='GET'&&!id){const [ideas,votes]=await Promise.all([list('lore_ideas'),list('lore_votes')]);return json({author:roles[role],ideas:ideas.filter(x=>x.state!=='deleted').map(x=>{const vv=votes.filter(v=>v.idea_id===x.id);return {...x,vote_count:vv.length,average:vv.length?vv.reduce((a,b)=>a+b.rating,0)/vv.length:0,own_rating:vv.find(v=>v.voter_role===role)?.rating??null};}).sort((a,b)=>b.average-a.average||b.vote_count-a.vote_count||b.created_at-a.created_at)});}
+   if(method==='POST'&&!id){const {category,title,details,rating}=input;if(!['world','characters','scenarios','other'].includes(category)||typeof title!=='string'||!title.trim()||title.length>100||typeof details!=='string'||details.length>4000||!score(rating))bad('Choisis une rubrique et une note de 1 à 5.');const i=newId();return tx(async tr=>{tr.set('lore_ideas',i,{id:i,category,title:title.trim(),details:details.trim(),author:roles[role],created_at:t,state:'active',edit_rev:1});tr.set('lore_votes',i+'_'+role,{idea_id:i,voter_id:uid,voter_role:role,rating});return json({id:i},201);});}
+   if(id&&['PATCH','DELETE'].includes(method))return tx(async tr=>{const idea=await tr.get('lore_ideas',id);if(!idea||idea.state==='deleted')notFound();if(method==='DELETE'){tr.set('lore_ideas',id,{...idea,state:'deleted',edit_rev:idea.edit_rev+1});return json({id});}if(input.action==='vote'&&score(input.rating)){if(idea.state!=='active')conflict();const v=await tr.get('lore_votes',id+'_'+role);tr.set('lore_votes',id+'_'+role,{idea_id:id,voter_id:v?.voter_id??uid,voter_role:role,rating:input.rating});return json({id});}if(['archive','restore'].includes(input.action)){const want=input.action==='archive'?'active':'archived';if(idea.state!==want)conflict();tr.set('lore_ideas',id,{...idea,state:want==='active'?'archived':'active',edit_rev:idea.edit_rev+1});return json({id});}bad('Choisis une note entière ou une action.');});
+  }
+  const q=path.match(/^\/api\/questions(?:\/([^/]+))?$/);
+  if(q){const id=q[1],expand=x=>({...x,questions:decode(x.questions),answers:decode(x.answers)}),summary=x=>{const a=expand(x);return {id:a.id,title:a.title,rev:a.rev,created_at:a.created_at,completed_at:a.completed_at,count:a.questions.length,answered:a.answers.filter(z=>z.trim()).length};};if(id&&!allowedUUID.test(id))notFound();
+   if(method==='GET'){if(!id)return json((await list('question_groups',['owner_role','==',role])).map(summary).sort((a,b)=>Number(!!a.completed_at)-Number(!!b.completed_at)||b.created_at-a.created_at));const x=await get('question_groups',id);if(!x||x.owner_role!==role)notFound();return json(expand(x));}
+   if(method==='POST'&&!id){const {title,questions}=input;if(typeof title!=='string'||!title.trim()||title.length>80||!Array.isArray(questions)||!questions.length||questions.length>30||questions.some(q=>typeof q!=='string'||!q.trim()||q.length>2000))bad('Indique un titre et 1 à 30 questions.');const qs=JSON.stringify(questions.map(x=>x.trim())),old=(await list('question_groups',['owner_role','==',role])).find(x=>!x.completed_at&&x.title===title.trim()&&x.questions===qs);if(old)return json(summary(old));const id=newId(),row={id,owner_id:uid,owner_role:role,title:title.trim(),questions:qs,answers:JSON.stringify(questions.map(()=>'')),created_at:t,completed_at:null,rev:1};await tx(async tr=>tr.set('question_groups',id,row));return json(summary(row),201);}
+   if(id&&['PUT','DELETE'].includes(method))return tx(async tr=>{const row=await tr.get('question_groups',id);if(!row||row.owner_role!==role)notFound();if(row.rev!==input.rev)conflict();if(method==='DELETE'){if(!row.completed_at)conflict();tr.delete('question_groups',id);return json({deleted:true});}const {answers,complete}=input;if(row.completed_at||!Array.isArray(answers)||typeof complete!=='boolean'||answers.length!==decode(row.questions).length||answers.some(x=>typeof x!=='string'||x.length>6000||(complete&&!x.trim())))bad('Vérifie les réponses.');const next={...row,answers:JSON.stringify(answers),completed_at:complete?t:null,rev:row.rev+1};tr.set('question_groups',id,next);return json(expand(next));});
+  }
+  if(path==='/api/news'&&method==='GET')return json((await list('reports')).map(x=>({date:x.date,source:x.source})).sort((a,b)=>b.date.localeCompare(a.date)||a.source.localeCompare(b.source)));
+  const pdf=path.match(/^\/api\/news\/(muse\/)?(\d{4}-\d{2}-\d{2})\.pdf$/);
+  if(pdf&&method==='GET'){const id=(pdf[1]?'muse':'journal')+'_'+pdf[2],meta=await get('reports',id);if(!meta)notFound();const chunks=await store.chunks(id);if(chunks.length!==meta.chunk_count)bad('Rapport incomplet.',503);const blob=new Blob(chunks.sort((a,b)=>a.index-b.index).map(x=>x.bytes),{type:'application/pdf'});if(blob.size!==meta.size)bad('Rapport incomplet.',503);return new Response(blob,{headers:{'Content-Type':'application/pdf'}});}
+  bad('Action inconnue.',404);
+ };
+ return async (url,options={})=>{try{const path=new URL(url,'https://atelier.test').pathname;const raw=options.body;if(typeof raw==='string'&&raw.length>750000)bad('Contenu trop volumineux.',413);return await call(path,String(options.method??'GET').toUpperCase(),raw?JSON.parse(raw):{});}catch(e){if(e.status)return json({error:e.message},e.status);if(e.code==='permission-denied')return json({error:'Accès refusé.'},403);return json({error:'Service temporairement indisponible.'},503);}};
+}

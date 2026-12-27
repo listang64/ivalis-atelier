@@ -1,0 +1,70 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function member() {
+      return request.auth != null && request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == 'google.com' && request.auth.token.email in ['nico@example.test','ben@example.test'];
+    }
+    function role() { return request.auth.token.email == 'nico@example.test' ? 'nico' : 'ben'; }
+    function roleName() { return role() == 'nico' ? 'Nico' : 'Ben'; }
+    function text(v,n) { return v is string && v.size() <= n; }
+    function optionalTime(v) { return v == null || v is int; }
+    function validTask(d,id) {
+      return d.id == id && text(d.title,100) && d.title.size() > 0 && text(d.description,4000) && text(d.note_red,70000) && text(d.due,10) && text(d.link,600) && d.space in ['core','ideas'] && d.sector in ['rp','combat','interface','mecanique'] && d.owner in ['nico','ben','both','none'] && d.priority in ['urgent','high','normal','low'] && d.status in ['todo','doing','testing','done'] && d.updated_at is int && optionalTime(d.validated_at) && optionalTime(d.deleted_at) && d.rev is int;
+    }
+    match /tasks/{id} {
+      allow read: if member();
+      allow create: if member() && validTask(request.resource.data,id) && request.resource.data.rev == 1 && request.resource.data.deleted_at == null;
+      allow update: if member() && resource.data.deleted_at == null && validTask(request.resource.data,id) && request.resource.data.rev == resource.data.rev + 1;
+    }
+    match /counters/recap {
+      allow get: if member();
+      allow create: if member() && request.resource.data.keys().hasOnly(['seq']) && request.resource.data.seq == 1000001;
+      allow update: if member() && request.resource.data.keys().hasOnly(['seq']) && request.resource.data.seq == resource.data.seq + 1;
+    }
+    function event(d) { return d.actor_role == role() && d.actor_id == request.auth.uid && d.seq is int && d.created_at is int && d.task_id is string && d.seq == getAfter(/databases/$(database)/documents/counters/recap).data.seq; }
+    match /task_additions/{id} {
+      allow read: if member();
+      allow create: if member() && event(request.resource.data) && !exists(/databases/$(database)/documents/tasks/$(request.resource.data.task_id)) && existsAfter(/databases/$(database)/documents/tasks/$(request.resource.data.task_id));
+    }
+    match /task_validations/{id} {
+      allow read: if member();
+      allow create: if member() && event(request.resource.data) && getAfter(/databases/$(database)/documents/tasks/$(request.resource.data.task_id)).data.status == 'done' && (!exists(/databases/$(database)/documents/tasks/$(request.resource.data.task_id)) || get(/databases/$(database)/documents/tasks/$(request.resource.data.task_id)).data.status != 'done');
+    }
+    match /task_recap_seen/{id} {
+      allow get: if member() && role() == id;
+      allow update: if member() && role() == id && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['through_seq','through_validation_seq','through_patch_version']) && request.resource.data.through_seq is int && request.resource.data.through_validation_seq is int && request.resource.data.through_patch_version is int && request.resource.data.through_seq >= resource.data.through_seq && request.resource.data.through_validation_seq >= resource.data.through_validation_seq && request.resource.data.through_patch_version >= resource.data.through_patch_version;
+    }
+    function validSheet(d,id) { return d.id == id && d.task_id is string && text(d.title,80) && d.title.size() > 0 && d.row_count is int && d.row_count >= 1 && d.row_count <= 100 && d.col_count is int && d.col_count >= 1 && d.col_count <= 20 && text(d.cells,700000) && text(d.headings,30000) && text(d.layout,100000) && d.rev is int && d.updated_at is int && optionalTime(d.deleted_at) && get(/databases/$(database)/documents/tasks/$(d.task_id)).data.deleted_at == null; }
+    match /task_sheets/{id} {
+      allow read: if member();
+      allow create: if member() && validSheet(request.resource.data,id) && request.resource.data.rev == 1 && request.resource.data.deleted_at == null;
+      allow update: if member() && resource.data.deleted_at == null && validSheet(request.resource.data,id) && request.resource.data.task_id == resource.data.task_id && request.resource.data.rev == resource.data.rev + 1;
+    }
+    match /prompt_notebook/1 {
+      allow get: if member();
+      allow update: if member() && text(request.resource.data.contents,700000) && request.resource.data.rev == resource.data.rev + 1 && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contents','rev']);
+    }
+    function validIdea(d,id) { return d.id == id && d.category in ['world','characters','scenarios','other'] && text(d.title,100) && d.title.size() > 0 && text(d.details,4000) && d.author in ['Nico','Ben'] && d.created_at is int && d.state in ['active','archived','deleted'] && d.edit_rev is int; }
+    match /lore_ideas/{id} {
+      allow read: if member();
+      allow create: if member() && validIdea(request.resource.data,id) && request.resource.data.author == roleName() && request.resource.data.state == 'active' && request.resource.data.edit_rev == 1 && existsAfter(/databases/$(database)/documents/lore_votes/$(id + '_' + role()));
+      allow update: if member() && resource.data.state != 'deleted' && validIdea(request.resource.data,id) && request.resource.data.edit_rev == resource.data.edit_rev + 1 && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','edit_rev']);
+    }
+    function validVote(d,id) { return d.idea_id is string && id == d.idea_id + '_' + role() && d.voter_role == role() && d.rating is int && d.rating >= 1 && d.rating <= 5 && getAfter(/databases/$(database)/documents/lore_ideas/$(d.idea_id)).data.state == 'active'; }
+    match /lore_votes/{id} {
+      allow read: if member();
+      allow create: if member() && validVote(request.resource.data,id) && request.resource.data.voter_id == request.auth.uid;
+      allow update: if member() && validVote(request.resource.data,id) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating']);
+    }
+    function qOwn(d) { return d.owner_role == role() && d.owner_id == request.auth.uid; }
+    match /question_groups/{id} {
+      allow get, list: if member() && resource.data.owner_role == role();
+      allow create: if member() && qOwn(request.resource.data) && request.resource.data.id == id && text(request.resource.data.title,80) && text(request.resource.data.questions,65000) && text(request.resource.data.answers,185000) && request.resource.data.rev == 1 && request.resource.data.completed_at == null;
+      allow update: if member() && qOwn(resource.data) && qOwn(request.resource.data) && resource.data.completed_at == null && request.resource.data.rev == resource.data.rev + 1 && text(request.resource.data.answers,185000) && optionalTime(request.resource.data.completed_at) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers','completed_at','rev']);
+      allow delete: if member() && qOwn(resource.data) && resource.data.completed_at != null;
+    }
+    match /patch_notes/{id} { allow read: if member(); }
+    match /reports/{id} { allow read: if member(); }
+    match /reports/{id}/chunks/{id2} { allow read: if member(); }
+  }
+}
