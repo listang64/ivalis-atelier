@@ -8,3 +8,15 @@ test('prompt notebook edit and stale revision',async()=>{const i=crypto.randomUU
 test('lore: vote required, two separate votes, archive and restore',async()=>{let r=await call(n,'/api/lore','POST',{category:'world',title:'Monde',details:'Détail',rating:5});assert.equal(r.status,201);loreId=(await r.json()).id;assert.equal((await get(b,'/api/lore')).ideas[0].own_rating,null);assert.equal((await call(b,'/api/lore/'+loreId,'PATCH',{action:'vote',rating:3})).status,200);const rows=await get(n,'/api/lore');assert.equal(rows.ideas[0].average,4);assert.equal(rows.ideas[0].own_rating,5);assert.equal((await call(n,'/api/lore/'+loreId,'PATCH',{action:'archive'})).status,200);assert.equal((await call(b,'/api/lore/'+loreId,'PATCH',{action:'vote',rating:1})).status,409);assert.equal((await call(n,'/api/lore/'+loreId,'PATCH',{action:'restore'})).status,200);});
 test('private question groups scoped to owner and revision',async()=>{const r=await call(n,'/api/questions','POST',{title:'Question',questions:['Oui ?']});assert.equal(r.status,201);const id=(await r.json()).id;assert.deepEqual(await get(b,'/api/questions'),[]);assert.equal((await call(b,'/api/questions/'+id)).status,404);assert.equal((await call(n,'/api/questions/'+id,'PUT',{rev:1,answers:['Oui'],complete:true})).status,200);assert.equal((await call(n,'/api/questions/'+id,'DELETE',{rev:2})).status,200);});
 test('reports list and bytes reconstructed; MCP unavailable without server',async()=>{const bytes=new TextEncoder().encode('%PDF-1.0\n%%EOF');map.set('reports/journal_2026-12-27',{date:'2026-12-27',source:'journal',chunk_count:1,size:bytes.length});map.set('chunks/journal_2026-12-27',[{index:0,bytes}]);assert.equal((await get(n,'/api/news'))[0].date,'2026-12-27');const pdf=await call(b,'/api/news/2026-12-27.pdf');assert.equal(pdf.status,200);assert.equal(await pdf.text(),'%PDF-1.0\n%%EOF');assert.equal((await call(n,'/api/muse/keys')).status,403);});
+test('Monstres is an independent lore rubric with voting and archive',async()=>{
+ const r=await call(n,'/api/lore','POST',{category:'monsters',title:'Créature fictive',details:'Test',rating:4});
+ assert.equal(r.status,201);const {id}=await r.json();
+ const item=(await get(b,'/api/lore')).ideas.find(x=>x.id===id);
+ assert.equal(item.category,'monsters');assert.equal(item.own_rating,null);
+ assert.equal((await call(b,'/api/lore/'+id,'PATCH',{action:'vote',rating:2})).status,200);
+ assert.equal((await get(n,'/api/lore')).ideas.find(x=>x.id===id).average,3);
+ assert.equal((await call(n,'/api/lore/'+id,'PATCH',{action:'archive'})).status,200);
+ assert.equal((await get(b,'/api/lore')).ideas.find(x=>x.id===id).state,'archived');
+ assert.equal((await call(n,'/api/lore/'+id,'PATCH',{action:'restore'})).status,200);
+ assert.equal((await call(n,'/api/lore','POST',{category:'invalid',title:'Non',details:'',rating:4})).status,400);
+});

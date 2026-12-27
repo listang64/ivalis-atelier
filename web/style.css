@@ -335,7 +335,7 @@ button.danger-solid{background:#ff9daf;color:#251321;border-color:#ff9daf;font-w
 .board-spaces{width:max-content;max-width:100%;flex-wrap:wrap}
 .board-spaces button{min-height:36px;padding:.3rem .6rem;font-weight:650}
 
-/* Lore: four branches, with the highest-rated ideas nearest each heading. */
+/* Lore: five branches, with the highest-rated ideas nearest each heading. */
 .lore-view{max-width:1220px}
 .lore-hero{display:flex;align-items:end;justify-content:space-between;gap:1rem;background:radial-gradient(ellipse at 86% 12%,#3b285b 0%,transparent 62%),#171226}
 .lore-hero button{flex:none}
@@ -343,7 +343,7 @@ button.danger-solid{background:#ff9daf;color:#251321;border-color:#ff9daf;font-w
 .lore-order,#loreStatus,.lore-optional{color:var(--muted);font-size:.875rem}
 #loreStatus:empty{display:none}
 #loreRetry{margin-bottom:1rem}
-.lore-tree{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;margin-top:1.25rem}
+.lore-tree{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1rem;margin-top:1.25rem}
 .lore-branch{min-width:0}
 .lore-branch-head{display:flex;align-items:center;gap:.5rem;padding:.65rem .7rem;border:1px solid #55426d;border-radius:1rem;background:#231b34;min-height:53px}
 .lore-branch-head h2{margin:0;font-size:1rem;color:#f2eafb}
@@ -386,6 +386,7 @@ button.danger-solid{background:#ff9daf;color:#251321;border-color:#ff9daf;font-w
 #loreForm>label{margin-bottom:.65rem;display:grid;gap:.28rem}
 #loreForm #loreAuthor{color:var(--muted);margin:.25rem 0 .75rem}
 .lore-error{color:#f6b6c4}
+@media(max-width:1200px){.lore-tree{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:1090px){.lore-tree{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:580px){
   .lore-tree{grid-template-columns:minmax(0,1fr)}

@@ -1,5 +1,5 @@
-const loreSections=[
-  ['world','Monde','◎'],['characters','Personnages','◇'],['scenarios','Scénarios','✧'],['other','Autre','○']
+export const loreSections=[
+  ['world','Monde','◎'],['characters','Personnages','◇'],['monsters','Monstres','♞'],['scenarios','Scénarios','✧'],['other','Autre','○']
 ];
 const scoreLabel=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
 
