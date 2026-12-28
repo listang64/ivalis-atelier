@@ -1,4 +1,3 @@
-import {publishArchitecture,readArchitecture} from './architecture-core.js';
 import {payload,notePayload,promptPayload,parseSheet} from './validators.js';
 const uuid=()=>crypto.randomUUID();
 const bad=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
@@ -21,12 +20,6 @@ export function createAPI(store,{role,uid,release,now=()=>Date.now(),newId=uuid}
   const next=async(tr)=>{const a=await tr.get('counters','recap');return {seq:(a?.seq??1000000)+1,old:a};};
   const event=(tr,collection,counter,id)=>tr.set(collection,String(counter.seq),{seq:counter.seq,task_id:id,actor_id:uid,actor_role:role,created_at:t});
   const counterWrite=(tr,c)=>tr.set('counters','recap',{seq:c.seq});
-  if(path==='/api/architecture/meta'&&method==='GET')return json(await store.get('architecture','current'));
-  if(path==='/api/architecture'){
-   if(method==='GET')return json(await readArchitecture(store));
-   if(method==='PUT'&&role==='nico'){const raw=typeof input.graph==='string'?new TextEncoder().encode(input.graph):null;if(!raw)bad('Fichier Graphify requis.');return json(await publishArchitecture(store,raw,input.commit??''));}
-   bad('Accès à cette action refusé.',403);
-  }
   if(path==='/api/version'&&method==='GET')return json({release:await release()});
   if(path==='/api/muse/keys')return json({error:'Le serveur MCP nécessite un hébergement serveur indépendant.'},403);
   if(path==='/api/tasks'&&method==='GET'){
@@ -75,5 +68,5 @@ export function createAPI(store,{role,uid,release,now=()=>Date.now(),newId=uuid}
   if(pdf&&method==='GET'){const id=(pdf[1]?'muse':'journal')+'_'+pdf[2],meta=await get('reports',id);if(!meta)notFound();const chunks=await store.chunks(id);if(chunks.length!==meta.chunk_count)bad('Rapport incomplet.',503);const blob=new Blob(chunks.sort((a,b)=>a.index-b.index).map(x=>x.bytes),{type:'application/pdf'});if(blob.size!==meta.size)bad('Rapport incomplet.',503);return new Response(blob,{headers:{'Content-Type':'application/pdf'}});}
   bad('Action inconnue.',404);
  };
- return async (url,options={})=>{try{const path=new URL(url,'https://atelier.test').pathname;const raw=options.body;if(typeof raw==='string'&&raw.length>(path==='/api/architecture'?34000000:750000))bad('Contenu trop volumineux.',413);return await call(path,String(options.method??'GET').toUpperCase(),raw?JSON.parse(raw):{});}catch(e){if(e.status)return json({error:e.message},e.status);if(e.code==='permission-denied')return json({error:'Accès refusé.'},403);return json({error:'Service temporairement indisponible.'},503);}};
+ return async (url,options={})=>{try{const path=new URL(url,'https://atelier.test').pathname;const raw=options.body;if(typeof raw==='string'&&raw.length>750000)bad('Contenu trop volumineux.',413);return await call(path,String(options.method??'GET').toUpperCase(),raw?JSON.parse(raw):{});}catch(e){if(e.status)return json({error:e.message},e.status);if(e.code==='permission-denied')return json({error:'Accès refusé.'},403);return json({error:'Service temporairement indisponible.'},503);}};
 }

@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';import {doc,collection,query,where,getDoc,getDocs,setDoc,updateDoc,deleteDoc,runTransaction,Bytes} from 'firebase/firestore';import {callTool} from './worker.js';import {createAPI} from '../firebase-web/api.js';import {publishPDF,pdfBytes} from './reports.js';import {publishArchitecture,readArchitecture} from '../firebase-web/architecture-core.js';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';import {doc,collection,query,where,getDoc,getDocs,setDoc,updateDoc,deleteDoc,runTransaction,Bytes} from 'firebase/firestore';import {callTool} from './worker.js';import {createAPI} from '../firebase-web/api.js';import {publishPDF,pdfBytes} from './reports.js';
 if(!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('Tests à exécuter uniquement sur un émulateur');
 const env=await initializeTestEnvironment({projectId:'demo-ivalis-atelier',firestore:{host:'127.0.0.1',port:8183,rules:readFileSync(new URL('../firebase-web/firestore.rules.template',import.meta.url),'utf8')}});const ctx=(id,email,provider)=>env.authenticatedContext(id,{email,email_verified:provider==='google.com',firebase:{sign_in_provider:provider}}).firestore();const n=ctx('nico-uid','nico@example.test','google.com'),b=ctx('ben-uid','ben@example.test','google.com'),m=ctx('muse-uid','muse@example.test','password'),j=ctx('journal-uid','journal@example.test','password'),x=ctx('unknown-uid','person@example.test','password');
 const pack=d=>Object.fromEntries(Object.entries(d).map(([k,v])=>[k,v instanceof Uint8Array?Bytes.fromUint8Array(v):v]));const un=s=>s.exists()?Object.fromEntries(Object.entries(s.data()).map(([k,v])=>[k,v instanceof Bytes?v.toUint8Array():v])):null;const st=db=>({get:async(c,i)=>un(await getDoc(doc(db,c,i))),list:async(c,f)=>(await getDocs(f?query(collection(db,c),where(...f)):collection(db,c))).docs.map(un),create:(c,i,v)=>setDoc(doc(db,c,i),pack(v)),transaction:fn=>runTransaction(db,tr=>fn({get:async(c,i)=>un(await tr.get(doc(db,c,i))),set:(c,i,v)=>tr.set(doc(db,c,i),pack(v)),delete:(c,i)=>tr.delete(doc(db,c,i))}))});const muse={uid:'muse-uid',scope:'muse',store:st(m)},journal={uid:'journal-uid',scope:'journal',store:st(j)};
@@ -45,21 +45,6 @@ test('questions: key linked once by Nico, limited to his groups, never answers, 
  await nico('/api/questions/'+g.id,'PUT',{rev:draft.rev,answers:['Vive','Grande'],complete:true});
  const done=await callTool('get_question_group',{id:g.id},linked);assert.equal(done.status,'completed');assert.deepEqual(done.questions.map(q=>q.answer),['Vive','Grande']);
  await assertFails(deleteDoc(ref));assert.equal((await callTool('create_question_group',p,linked)).created,false);
-});
-test('Graphify snapshot: Nico and active Muse publish, Ben reads, no outsider or journal access',async()=>{
- const data={nodes:Array.from({length:4000},(_,i)=>({id:String(i),label:'Node '+i,source_file: Array.from(crypto.getRandomValues(new Uint8Array(500)),x=>x.toString(16).padStart(2,'0')).join('')})),links:[{source:'0',target:'1',confidence:'INFERRED'}]};
- const raw=new TextEncoder().encode(JSON.stringify(data));
- const a=await publishArchitecture(st(n),raw,'abcdef0');assert.ok(a.chunk_count>1);
- const read=await readArchitecture(st(b));assert.equal(read.graph.nodes.length,4000);assert.equal(read.graph.links[0].source,'0');
- await assert.rejects(()=>publishArchitecture(st(b),raw,'abcdef1'));
- for(const db of [j,x,env.unauthenticatedContext().firestore()]){await assertFails(getDoc(doc(db,'architecture','current')));await assertFails(getDoc(doc(db,'architecture_chunks','0')));await assert.rejects(()=>publishArchitecture(st(db),raw));}
- const maximum=new TextEncoder().encode(JSON.stringify({nodes:Array.from({length:3600},(_,i)=>({id:String(i),label:'x'.repeat(500),source_file: Array.from(crypto.getRandomValues(new Uint8Array(390)),x=>x.toString(16).padStart(2,'0')).join('')})),links:[]}));
- const big=await publishArchitecture(muse.store,maximum,'abcdef1');assert.ok(big.chunk_count>=7 && big.chunk_count<=12);assert.equal((await readArchitecture(st(b))).graph.nodes.length,3600);
- const smaller=new TextEncoder().encode(JSON.stringify({nodes:[{id:'tiny'}],links:[]}));
- const second=await publishArchitecture(muse.store,smaller,'abcdef2');assert.equal(second.rev,3);assert.equal(second.chunk_count,1);
- assert.equal((await readArchitecture(st(n))).graph.nodes[0].id,'tiny');assert.equal((await getDoc(doc(n,'architecture_chunks','1'))).exists(),false);
- await assertFails(setDoc(doc(m,'architecture_chunks','0'),{index:0,sha256:'f'.repeat(64),data:'x'}));
- await assertFails(deleteDoc(doc(m,'architecture','current')));
 });
 test('revoked key immediately loses all data access',async()=>{await assertSucceeds(updateDoc(doc(n,'mcp_keys','muse-uid'),{active:false}));await assertFails(getDocs(collection(m,'tasks')));await assertFails(setDoc(doc(m,'patch_notes','669'),{version:669,date:'2026-12-27',title:'Test',changes:['Test']}));await assertFails(getDoc(doc(m,'reports','muse_2026-12-27')));await assertFails(updateDoc(doc(n,'mcp_keys','muse-uid'),{active:true}));});
 await test.after(async()=>await env.cleanup());

@@ -1,8 +1,8 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>Ivalis · Atelier</title><meta name="atelier-release" content="4a8a5912f2f2b4340501">  <script type="module" crossorigin src="./assets/index-BPJCyVDv.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BkfjQPgL.css">
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>Ivalis · Atelier</title><meta name="atelier-release" content="d13ebe164fc2d8c19d71">  <script type="module" crossorigin src="./assets/index-CuK_4Oyi.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CxZmI674.css">
 </head><body><section id="accessGate" aria-label="Connexion Ivalis Atelier"><div><p class="eyebrow">IVALIS / ATELIER</p><h1>Ton atelier de développement</h1><p id="accessStatus" role="status">Vérification de la connexion…</p><button id="accessLogin" class="primary" hidden>Se connecter avec Google</button><button id="accessOther" hidden>Choisir un autre compte</button></div></section><div id="privateApp" hidden>
 <header class="bar"><a class="brand" href="./" aria-label="Ivalis · Atelier"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 37 12v16L20 38 3 28V12Z M20 8l11 6-11 17-11-17z M20 8v23"/></svg><span>IVALIS <b>/</b> ATELIER</span></a>
-<nav class="sections" aria-label="Sections de l’atelier"><a href="#tableau" id="boardNav" aria-current="page">Tableau</a><a href="#actu" id="newsNav">Actu IA</a><a href="#prompts" id="promptsNav">Prompts</a><a href="#lore" id="loreNav">LORE</a><a href="#patch-note" id="patchNav">Patch note</a><a href="#architecture" id="architectureNav">Architecture</a></nav>
+<nav class="sections" aria-label="Sections de l’atelier"><a href="#tableau" id="boardNav" aria-current="page">Tableau</a><a href="#actu" id="newsNav">Actu IA</a><a href="#prompts" id="promptsNav">Prompts</a><a href="#lore" id="loreNav">LORE</a><a href="#patch-note" id="patchNav">Patch note</a></nav>
 <div class="bar-actions"><small id="accessIdentity"></small><button id="accessLogout" type="button" title="Se déconnecter">Quitter</button><span id="sync" class="sync" role="status">Connexion…</span><button id="museOpen" type="button" title="Assistant IA · MCP" aria-label="Assistant IA · MCP" hidden><span class="muse-full">Assistant IA · </span>MCP</button><button class="primary" id="new" type="button">＋ Ajouter une tâche</button></div></header>
 <aside id="taskPreview" class="task-preview" aria-label="Aperçu de la tâche" hidden></aside>
 <main><div id="boardView"><section class="intro"><div><p class="eyebrow">ESPACE DE DÉVELOPPEMENT</p><div class="board-title-row"><h1>La carte du projet</h1><div id="boardSpaces" class="seg board-spaces" role="group" aria-label="Espaces du projet"><button type="button" class="active" aria-pressed="true" data-space="core">Noyau du projet</button><button type="button" aria-pressed="false" data-space="ideas">Idées en vrac</button></div></div><p id="boardSubtitle">Une branche par secteur. Un cap pour chacun.</p></div><div class="metrics" aria-label="Résumé du tableau"><div><b id="openCount">0</b><span>ouvertes</span></div><button id="quickDoing" type="button" aria-pressed="false" aria-controls="map"><b id="doingCount">0</b><span>en cours</span></button><button id="quickUrgent" type="button" aria-pressed="false" aria-controls="map"><b id="urgentCount">0</b><span>urgentes</span></button></div></section>
@@ -57,19 +57,6 @@
   <p id="loreStatus" role="status">Chargement…</p>
   <button id="loreRetry" type="button" hidden>Réessayer</button>
   <div id="loreTree" class="lore-tree"></div>
-</section>
-<section id="architectureView" class="architecture-view" aria-labelledby="architectureTitle" hidden>
- <div class="arch-heading"><div><p class="eyebrow">CARTOGRAPHIE DU CODE · GRAPHIFY</p><h1 id="architectureTitle">Architecture</h1><p id="archCounts">Le graphe du jeu, partagé entre Nico et Ben.</p><small id="archMeta"></small></div><div class="arch-actions"><button id="archRefresh" type="button">↻ Actualiser</button><button id="archFull" type="button">Plein écran</button></div></div>
- <p id="archStatus" role="status">Chargement…</p>
- <div id="archControls" class="arch-controls" hidden>
-  <input id="archSearch" type="search" placeholder="Rechercher un nœud…" aria-label="Rechercher un nœud">
-  <select id="archCommunity" aria-label="Filtrer par communauté"><option value="">Toutes les communautés</option></select>
-  <button id="archReset" type="button">Tout afficher</button>
-  <div class="arch-zoom"><button id="archMinus" type="button" aria-label="Dézoomer">−</button><button id="archPlus" type="button" aria-label="Zoomer">+</button><button id="archFit" type="button">Recentrer</button></div>
- </div>
- <p id="archHint" class="arch-hint"></p><div id="archCanvas" role="region" aria-label="Graphe interactif des dépendances Ivalis" hidden></div>
- <pre id="archDetail" class="arch-detail" aria-live="polite"></pre>
- <details id="archImport" hidden><summary>Importer une actualisation Graphify</summary><p>Le fichier graph.json reste dans la base privée. Le site ne charge jamais de HTML exécutable.</p><label>Commit (facultatif)<input id="archCommit" maxlength="40" placeholder="SHA Git"></label><label>Fichier graphify-out/graph.json<input id="archFile" type="file" accept=".json,application/json"></label></details>
 </section>
 </main>
 <dialog id="museDialog" aria-labelledby="museTitle"><header><div><p class="eyebrow">ACCÈS EXTERNE</p><h2 id="museTitle">Assistant IA · MCP</h2></div><button id="museClose" type="button" aria-label="Fermer">×</button></header>
