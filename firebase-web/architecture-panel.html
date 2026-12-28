@@ -1,0 +1,13 @@
+<section id="architectureView" class="architecture-view" aria-labelledby="architectureTitle" hidden>
+ <div class="arch-heading"><div><p class="eyebrow">CARTOGRAPHIE DU CODE · GRAPHIFY</p><h1 id="architectureTitle">Architecture</h1><p id="archCounts">Le graphe du jeu, partagé entre Nico et Ben.</p><small id="archMeta"></small></div><div class="arch-actions"><button id="archRefresh" type="button">↻ Actualiser</button><button id="archFull" type="button">Plein écran</button></div></div>
+ <p id="archStatus" role="status">Chargement…</p>
+ <div id="archControls" class="arch-controls" hidden>
+  <input id="archSearch" type="search" placeholder="Rechercher un nœud…" aria-label="Rechercher un nœud">
+  <select id="archCommunity" aria-label="Filtrer par communauté"><option value="">Toutes les communautés</option></select>
+  <button id="archReset" type="button">Tout afficher</button>
+  <div class="arch-zoom"><button id="archMinus" type="button" aria-label="Dézoomer">−</button><button id="archPlus" type="button" aria-label="Zoomer">+</button><button id="archFit" type="button">Recentrer</button></div>
+ </div>
+ <p id="archHint" class="arch-hint"></p><div id="archCanvas" role="region" aria-label="Graphe interactif des dépendances Ivalis" hidden></div>
+ <pre id="archDetail" class="arch-detail" aria-live="polite"></pre>
+ <details id="archImport" hidden><summary>Importer une actualisation Graphify</summary><p>Le fichier graph.json reste dans la base privée. Le site ne charge jamais de HTML exécutable.</p><label>Commit (facultatif)<input id="archCommit" maxlength="40" placeholder="SHA Git"></label><label>Fichier graphify-out/graph.json<input id="archFile" type="file" accept=".json,application/json"></label></details>
+</section>
