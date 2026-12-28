@@ -125,3 +125,14 @@ test('a desktop-wide sector drawing rotates without losing planarity or parent p
  const portrait=layoutLore(ideas,[],{aspect:.6}),desktop=layoutLore(ideas,[],{aspect:2});assertPlanarForest(portrait);assertPlanarForest(desktop);assert.ok(desktop.width>desktop.height);
  const fit=g=>Math.min(2/g.width,1/g.height);assert.ok(fit(desktop)>=fit(portrait));
 });
+
+import {resizeLoreViewport} from './lore-map.js';
+test('entering and leaving full screen fits the overview or preserves the panned centre',()=>{
+ const layout={width:1000,height:800},small={w:350,h:400},large={w:390,h:844},s=(350-28)/1000;
+ const fitted={s,x:(350-1000*s)/2,y:(400-800*s)/2};
+ const expanded=resizeLoreViewport(fitted,small,large,layout);assert.ok(expanded.s>s);
+ assert.deepEqual(resizeLoreViewport(expanded,large,small,layout),fitted);
+ const panned={s:1.4,x:-80,y:31};const next=resizeLoreViewport(panned,small,large,layout);
+ assert.equal(next.s,panned.s);assert.equal(next.x,panned.x+20);assert.equal(next.y,panned.y+222);
+ assert.deepEqual(resizeLoreViewport(next,large,small,layout),panned);
+});

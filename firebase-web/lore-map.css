@@ -41,3 +41,25 @@
   .lore-tile.lore-awaiting::after{animation:none;opacity:.25}
   .lore-tile.lore-awaiting .lore-diamond-outline polygon,.lore-tile.lore-awaiting .lore-outline circle{animation:none}
 }
+
+/* App-level full screen also works on iPhone/iPad where native element
+   Fullscreen API support varies. All mapping gestures stay on the same canvas. */
+html.lore-fullscreen-active,html.lore-fullscreen-active body{overflow:hidden;overscroll-behavior:none}
+.lore-fullscreen-exit{display:none}
+.lore-fullscreen-enter{white-space:nowrap}
+#loreTree.lore-fullscreen{
+  position:fixed;inset:0;z-index:1000;width:100%;height:100%;height:100dvh;
+  margin:0;padding:0;max-width:none;max-height:none;display:block;background:#10101b;
+}
+#loreTree.lore-fullscreen .lore-map-toolbar,#loreTree.lore-fullscreen .lore-type-filters{display:none}
+#loreTree.lore-fullscreen .lore-map-canvas{
+  position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:none;
+  margin:0;border:0;border-radius:0;touch-action:none;
+}
+#loreTree.lore-fullscreen .lore-fullscreen-exit{
+  position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px));
+  z-index:2;display:grid;place-items:center;width:44px;height:44px;padding:0;
+  border-radius:12px;background:#1a1729e8;border:1px solid #6c568c;color:#f2ecff;
+  font-size:1.55rem;line-height:1;box-shadow:0 6px 24px #05040b88;
+}
+@media(max-width:600px){.lore-fullscreen-enter{font-size:.78rem;padding:.45rem}}
