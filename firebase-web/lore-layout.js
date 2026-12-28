@@ -7,7 +7,8 @@ const stable=(a,b)=>a.created_at-b.created_at||a.id.localeCompare(b.id);
 const rated=(a,b)=>b.average-a.average||b.vote_count-a.vote_count||stable(a,b);
 const pair=(a,b)=>[a,b].sort().join('_');
 const sameSpace=(a,b)=>a&&b&&sameLoreGroup(a.category,b.category)&&a.state===b.state;
-const separated=(a,b)=>Math.abs(a.x-b.x)>=tileWidth+gap||Math.abs(a.y-b.y)>=tileHeight+gap;
+const extra=p=>p.idea?.space_extra===true;
+const separated=(a,b)=>{const spacing=gap*(extra(a)||extra(b)?2:1);return Math.abs(a.x-b.x)>=tileWidth+spacing||Math.abs(a.y-b.y)>=tileHeight+spacing;};
 const point=(p,angle,r)=>({x:p.x+Math.cos(angle)*r,y:p.y+Math.sin(angle)*r,angle});
 // Keep dense hubs readable: balance each available ring instead of filling the
 // first ring completely and leaving an isolated last satellite on the next.
@@ -20,31 +21,49 @@ function hubFor(group,adj,byId,childrenCount){const max=Math.max(...group.map(id
 function assignSlots(ids,angles,size,byId){const todo=[...ids].sort((a,b)=>size.get(b)-size.get(a)||rated(byId.get(a),byId.get(b))),spots=angles.map((a,i)=>({a,i})),out=[];let x=0,y=0;for(const id of todo){const w=Math.sqrt(size.get(id));spots.sort((a,b)=>Math.hypot(x+w*Math.cos(a.a),y+w*Math.sin(a.a))-Math.hypot(x+w*Math.cos(b.a),y+w*Math.sin(b.a))||a.i-b.i);const {a,i}=spots.shift();out.push({id,angle:a,i});x+=w*Math.cos(a);y+=w*Math.sin(a);}return out.sort((a,b)=>a.i-b.i);}
 function placeRing(parent,ids,placed,size,byId,{full,ring,lastRadius}){
  const n=ids.length,sweep=full?TAU:Math.PI*1.35,mid=full?-Math.PI/2+.24:parent.angle;
- const baseRadius=Math.max(full?255:230,lastRadius?lastRadius+Math.hypot(tileWidth+gap,tileHeight+gap)*.84:0);
+ const baseRadius=Math.max((full?255:230)*(extra(parent)||ids.some(id=>byId.get(id).space_extra===true)?2:1),lastRadius?lastRadius+Math.hypot(tileWidth+gap,tileHeight+gap)*.84:0);
  const startAngles=offset=>Array.from({length:n},(_,i)=>full?mid+offset+TAU*i/n:mid+offset+(n===1?0:(i/(n-1)-.5)*sweep));
  let best;
  // Every candidate ring is accepted as a unit: even spacing and distance,
  // never pushing just one sibling far out of alignment.
- for(let radius=baseRadius;;radius+=28){let chosen=null;const offsets=full?Array.from({length:12},(_,i)=>(i+(ring%2?.5:0))*TAU/n/12):[0,.13,-.13,.27,-.27,.45,-.45,.65,-.65];
-   for(const offset of offsets){const angles=startAngles(offset),pts=angles.map(a=>point(parent,a,radius));if(pts.some((p,i)=>!placed.every(b=>separated(p,b))||pts.slice(0,i).some(b=>!separated(p,b))))continue;
+ for(let radius=baseRadius;;radius+=28){let chosen=null;const offsets=full?Array.from({length:12},(_,i)=>(i+(ring%2?.5:0))*TAU/n/12):[0,.13,-.13,.27,-.27,.45,-.45,.65,-.65,.9,-.9,1.15,-1.15,1.45,-1.45,1.75,-1.75];
+   for(const offset of offsets){const angles=startAngles(offset),pts=assignSlots(ids,angles,size,byId).map(({id,angle})=>({idea:byId.get(id),...point(parent,angle,radius)}));if(pts.some((p,i)=>!placed.every(b=>separated(p,b))||pts.slice(0,i).some(b=>!separated(p,b))))continue;
      const obstruction=pts.reduce((sum,p)=>sum+placed.filter(b=>b!==parent&&crosses(parent,p,b)).length,0);
      const dx=pts.reduce((s,p)=>s+p.x-parent.x,0)/n,dy=pts.reduce((s,p)=>s+p.y-parent.y,0)/n;
      const score=obstruction*200+(full?Math.hypot(dx,dy)*.1:Math.abs(offset)*20)+Math.abs(offset)*.01;
      if(!chosen||score<chosen.score)chosen={angles,radius,score,obstruction};
    }
-   if(chosen&&(!best||chosen.score+radius-baseRadius<best.score+best.radius-baseRadius))best=chosen;
-   if(best&&(best.obstruction===0||radius>=best.radius+112))break;
+   // Stay on the closest viable ring. A wire detour is preferable to
+   // sending a child far away even though a closer free position exists.
+   if(chosen){best=chosen;break;}
  }
  return {radius:best.radius,nodes:assignSlots(ids,best.angles,size,byId).map(({id,angle})=>({idea:byId.get(id),...point(parent,angle,best.radius)}))};
 }
-function arrange(group,adj,byId,childrenCount){
- const hub=hubFor(group,adj,byId,childrenCount),tree=new Map(group.map(id=>[id,[]])),queue=[hub],seen=new Set(queue);
- for(let i=0;i<queue.length;i++){const parent=queue[i];const next=[...adj.get(parent)].sort((a,b)=>Number(byId.get(b).parent_id===parent)-Number(byId.get(a).parent_id===parent)||stable(byId.get(a),byId.get(b)));for(const id of next){if(seen.has(id))continue;seen.add(id);queue.push(id);tree.get(parent).push(id);}}
+// Preserve the real creation hierarchy. Additional relations can connect separate
+// families, but never reverse a parent-child chain merely because a child has
+// more links than its original parent.
+function hierarchy(group,adj,byId,childrenCount,edges){
+ const groupSet=new Set(group),parent=new Map(),rootOf=id=>{while(parent.has(id))id=parent.get(id);return id;};
+ for(const id of [...group].sort((a,b)=>stable(byId.get(a),byId.get(b)))){const p=byId.get(id).parent_id;if(groupSet.has(p)&&adj.get(id).includes(p)&&rootOf(p)!==id)parent.set(id,p);}
+ if(!parent.size){const hub=hubFor(group,adj,byId,childrenCount),tree=new Map(group.map(id=>[id,[]])),queue=[hub],seen=new Set(queue);for(let i=0;i<queue.length;i++)for(const id of [...adj.get(queue[i])].sort((a,b)=>stable(byId.get(a),byId.get(b)))){if(seen.has(id))continue;seen.add(id);queue.push(id);tree.get(queue[i]).push(id);}return {hub,tree,queue};}
+ // Pick the original root of the largest actual family as the centre.
+ const counts=new Map();for(const id of group){const r=rootOf(id);counts.set(r,(counts.get(r)??0)+1);}
+ const hub=[...counts.keys()].sort((a,b)=>counts.get(b)-counts.get(a)||adj.get(b).length-adj.get(a).length||stable(byId.get(a),byId.get(b)))[0];
+ const connected=new Set(group.filter(id=>rootOf(id)===hub));
+ // Join other original families only at their roots, via a real connecting edge.
+ // Secondary cross-links remain visible, without stealing any existing child.
+ while(connected.size<group.length){const options=edges.filter(e=>groupSet.has(e.from)&&groupSet.has(e.to)&&connected.has(e.from)!==connected.has(e.to)).map(e=>{const inside=connected.has(e.from)?e.from:e.to,outside=inside===e.from?e.to:e.from,root=rootOf(outside);return {inside,outside,root,direct:outside===root};});
+   if(!options.length)break;options.sort((a,b)=>Number(b.direct)-Number(a.direct)||(counts.get(b.root)??0)-(counts.get(a.root)??0)||stable(byId.get(a.inside),byId.get(b.inside))||stable(byId.get(a.root),byId.get(b.root)));const {inside,root}=options[0];parent.set(root,inside);for(const id of group)if(rootOf(id)===hub)connected.add(id);
+ }
+ const tree=new Map(group.map(id=>[id,[]]));for(const [id,p] of parent)tree.get(p).push(id);const queue=[hub];for(let j=0;j<queue.length;j++)queue.push(...tree.get(queue[j]));return {hub,tree,queue};
+}
+function arrange(group,adj,byId,childrenCount,edges){
+ const {hub,tree,queue}=hierarchy(group,adj,byId,childrenCount,edges);
  const size=new Map();for(const id of [...queue].reverse())size.set(id,1+tree.get(id).reduce((s,c)=>s+size.get(c),0));
  const local=[{idea:byId.get(hub),x:0,y:0,angle:0}];
  for(let j=0;j<local.length;j++){const p=local[j],kids=tree.get(p.idea.id).sort((a,b)=>rated(byId.get(a),byId.get(b)));if(!kids.length)continue;let offset=0,lastRadius=0,ring=0;for(const count of ringCounts(kids.length,j===0)){const batch=kids.slice(offset,offset+count);const result=placeRing(p,batch,local,size,byId,{full:j===0,ring,lastRadius});local.push(...result.nodes);offset+=count;lastRadius=result.radius;ring++;}}
  // Symmetric bounds about the hub: each group occupies a centred visual area.
- const halfW=Math.max(...local.map(p=>Math.abs(p.x)))+tileWidth/2,halfH=Math.max(...local.map(p=>Math.abs(p.y)))+tileHeight/2;
+ const halfW=Math.max(...local.map(p=>Math.abs(p.x)+(extra(p)?clusterGap/2:0)))+tileWidth/2,halfH=Math.max(...local.map(p=>Math.abs(p.y)+(extra(p)?clusterGap/2:0)))+tileHeight/2;
  return {local,w:halfW*2,h:halfH*2,halfW,halfH,hub};
 }
 export function layoutLore(ideas,relations=[]){
@@ -52,7 +71,7 @@ export function layoutLore(ideas,relations=[]){
  function add(from,to){const a=byId.get(from),b=byId.get(to);if(!sameSpace(a,b)||from===to||edges.has(pair(from,to)))return;edges.set(pair(from,to),{from,to});adj.get(from).push(to);adj.get(to).push(from);childrenCount.set(from,(childrenCount.get(from)??0)+1);}
  for(const i of sorted)add(i.parent_id,i.id);for(const l of [...relations].sort((a,b)=>pair(a.from,a.to).localeCompare(pair(b.from,b.to))))add(l.from,l.to);
  const seen=new Set(),groups=[];
- for(const i of sorted){if(seen.has(i.id))continue;const group=[i.id];seen.add(i.id);for(let j=0;j<group.length;j++)for(const id of adj.get(group[j])){if(seen.has(id))continue;seen.add(id);group.push(id);}groups.push(arrange(group,adj,byId,childrenCount));}
+ for(const i of sorted){if(seen.has(i.id))continue;const group=[i.id];seen.add(i.id);for(let j=0;j<group.length;j++)for(const id of adj.get(group[j])){if(seen.has(id))continue;seen.add(id);group.push(id);}groups.push(arrange(group,adj,byId,childrenCount,[...edges.values()]));}
  // Pack the largest groups first, centre each row and align the groups by their
  // hubs rather than collecting every independent card on the far left.
  groups.sort((a,b)=>b.local.length-a.local.length||stable(byId.get(a.hub),byId.get(b.hub)));
