@@ -74,9 +74,10 @@ service cloud.firestore {
       allow update: if member() && validVote(request.resource.data,id) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating','vote_round']);
     }
     function loreId(id) { return id is string && id.matches('[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}'); }
+    function loreMapCategory(c) { return c in ['world','monsters','characters'] ? 'world' : c; }
     function validLoreLink(d,id) {
       return d.keys().hasOnly(['from','to','created_at']) && loreId(d.from) && loreId(d.to) && d.from != d.to && d.created_at is int && (id == d.from + '_' + d.to || id == d.to + '_' + d.from) &&
-        loreIdea(d.from).state == 'active' && loreIdea(d.to).state == 'active' && loreIdea(d.from).category == loreIdea(d.to).category && loreIdea(d.from).get('parent_id','') != d.to && loreIdea(d.to).get('parent_id','') != d.from &&
+        loreIdea(d.from).state == 'active' && loreIdea(d.to).state == 'active' && loreMapCategory(loreIdea(d.from).category) == loreMapCategory(loreIdea(d.to).category) && loreIdea(d.from).get('parent_id','') != d.to && loreIdea(d.to).get('parent_id','') != d.from &&
         (id == d.from + '_' + d.to ? !existsAfter(/databases/$(database)/documents/lore_links/$(d.to + '_' + d.from)) : !existsAfter(/databases/$(database)/documents/lore_links/$(d.from + '_' + d.to)));
     }
     match /lore_links/{id} {

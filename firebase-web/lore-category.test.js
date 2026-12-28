@@ -2,8 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {loreSections} from './lore-map.js';
-test('five lore branches and matching creation options',()=>{
- assert.deepEqual(loreSections.map(x=>x[0]),['world','characters','monsters','scenarios','other']);
+test('three visible lore maps and preserved creation types',()=>{
+ assert.deepEqual(loreSections.map(x=>x[0]),['world','scenarios','other']);
  const html=readFileSync(new URL('../web/index.html',import.meta.url),'utf8');
  for(const [key,label] of loreSections)assert.ok(html.includes('<option value="'+key+'">'+label+'</option>'));
 });
@@ -23,3 +23,5 @@ test('large constellations use score-ranked inner and outer rings; no overlaps o
 });
 
 test('straight wires stay straight; obstructed spokes detour around another tile',()=>{const a={idea:{id:'a'},x:0,y:0},b={idea:{id:'b'},x:800,y:0},c={idea:{id:'c'},x:400,y:0};assert.ok(!wirePath(a,b,[a,b]).includes('Q'));assert.ok(wirePath(a,b,[a,b,c]).includes('Q'));});
+
+test('mixed world types are connected in one stable layout without data migration',()=>{const base={state:'active',average:4,vote_count:1,created_at:1};const ideas=[{...base,id:'a',category:'world'},{...base,id:'m',category:'monsters',parent_id:'a'},{...base,id:'p',category:'characters'},{...base,id:'s',category:'scenarios'}];const links=[{from:'m',to:'p'},{from:'p',to:'s'}];const g=layoutLore(ideas,links);assert.equal(g.links.length,2);assert.equal(g.boxes.length,4);assert.deepEqual(g,layoutLore([...ideas].reverse(),[...links].reverse()));});

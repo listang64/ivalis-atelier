@@ -1,11 +1,12 @@
+import {sameLoreGroup,loreTileDimensions} from './lore-types.js';
 // Balanced constellation layout. A connected component gets one central hub;
 // the neighbours form regular, score-ranked rings and subbranches spread outward.
-export const tileWidth=224,tileHeight=128;
+export const tileWidth=224,tileHeight=180;
 const pad=42,gap=38,TAU=Math.PI*2,clusterGap=100;
 const stable=(a,b)=>a.created_at-b.created_at||a.id.localeCompare(b.id);
 const rated=(a,b)=>b.average-a.average||b.vote_count-a.vote_count||stable(a,b);
 const pair=(a,b)=>[a,b].sort().join('_');
-const sameSpace=(a,b)=>a&&b&&a.category===b.category&&a.state===b.state;
+const sameSpace=(a,b)=>a&&b&&sameLoreGroup(a.category,b.category)&&a.state===b.state;
 const separated=(a,b)=>Math.abs(a.x-b.x)>=tileWidth+gap||Math.abs(a.y-b.y)>=tileHeight+gap;
 const point=(p,angle,r)=>({x:p.x+Math.cos(angle)*r,y:p.y+Math.sin(angle)*r,angle});
 // Keep dense hubs readable: balance each available ring instead of filling the
@@ -72,8 +73,8 @@ export function wirePath(from,to,boxes=[]){
    const consider=path=>{let d=0;for(let i=1;i<path.length;i++){if(!clear(path[i-1],path[i]))return;d+=distance(path[i-1],path[i]);}if(d<best){best=d;points=path;}};
    for(const c of corners)consider([a,c,b]);if(best===Infinity)for(const c of corners)for(const d of corners)if(c!==d)consider([a,c,d,b]);
  }
- const port=(p,q)=>{const dx=q.x-p.x,dy=q.y-p.y,t=Math.min(tileWidth/2/Math.abs(dx),tileHeight/2/Math.abs(dy));return {x:p.x+dx*t,y:p.y+dy*t};};
- points[0]=port(a,points[1]);points[points.length-1]=port(b,points.at(-2));let path=`M${points[0].x} ${points[0].y}`;
+ const port=(p,q,kind)=>{const dx=q.x-p.x,dy=q.y-p.y,{w,h,shape}=loreTileDimensions(kind);const t=shape==='circle'?w/2/Math.hypot(dx,dy):shape==='diamond'?1/(Math.abs(dx)/(w/2)+Math.abs(dy)/(h/2)):Math.min(w/2/Math.abs(dx),h/2/Math.abs(dy));return {x:p.x+dx*t,y:p.y+dy*t};};
+ points[0]=port(a,points[1],from.idea.category);points[points.length-1]=port(b,points.at(-2),to.idea.category);let path=`M${points[0].x} ${points[0].y}`;
  for(let i=1;i<points.length-1;i++){const p=points[i],prev=points[i-1],next=points[i+1],r=Math.min(9,distance(p,prev)/3,distance(p,next)/3);const before={x:p.x+(prev.x-p.x)*r/distance(p,prev),y:p.y+(prev.y-p.y)*r/distance(p,prev)},after={x:p.x+(next.x-p.x)*r/distance(p,next),y:p.y+(next.y-p.y)*r/distance(p,next)};path+=` L${before.x} ${before.y} Q${p.x} ${p.y} ${after.x} ${after.y}`;}
  return path+` L${points.at(-1).x} ${points.at(-1).y}`;
 }

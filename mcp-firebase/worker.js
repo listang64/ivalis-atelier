@@ -5,7 +5,7 @@ import {publishPDF,pdfBytes,requestPDF,reportMeta,validDate} from './reports.js'
 const headers={'Cache-Control':'no-store','Content-Type':'application/json','X-Content-Type-Options':'nosniff'};
 const json=(v,status=200)=>Response.json(v,{status,headers});
 const pick=(a,fields)=>Object.fromEntries(Object.keys(fields).filter(k=>Object.hasOwn(a,k)).map(k=>[k,a[k]]));
-const serverInfo={name:'ivalis-atelier-muse',version:'2.2.2'},capabilities={tools:{}};
+const serverInfo={name:'ivalis-atelier-muse',version:'2.2.3'},capabilities={tools:{}};
 const versions=['2026-07-28','2025-11-25','2025-06-18','2025-03-26'];
 const filter=(rows,a,keys)=>rows.filter(row=>keys.every(k=>a[k]===undefined||a[k]===row[k]));
 export async function callTool(name,a,agent){
