@@ -24,3 +24,20 @@
 .lore-tile[data-type=monsters] .lore-tile-title,#loreDetailBody[data-type=monsters] #loreDetailTitle{color:#ffb1b8}.lore-tile[data-type=characters] .lore-tile-title,#loreDetailBody[data-type=characters] #loreDetailTitle{color:#acd8ff}
 
 .lore-detail-space{width:100%;margin:0 0 .65rem}
+
+/* Only the current voter's pending ideas breathe red. Keep text, score,
+   and the animated vote-coloured outline crisp and unchanged. */
+.lore-tile.lore-awaiting{isolation:isolate}
+.lore-tile.lore-awaiting::after{
+  content:"";position:absolute;inset:2px;border-radius:inherit;pointer-events:none;z-index:1;
+  background:radial-gradient(ellipse at 50% 45%,#ad3044 0%,#8d263c 74%,#781f36 100%);
+  opacity:.12;animation:lore-vote-pulse 2.8s ease-in-out infinite;
+}
+.lore-tile.lore-awaiting>:not(svg){position:relative;z-index:2}
+.lore-tile.lore-awaiting .lore-outline{z-index:3}
+.lore-tile.lore-awaiting[data-type=characters]::after{clip-path:polygon(50% 1%,99% 50%,50% 99%,1% 50%)}
+@keyframes lore-vote-pulse{0%,100%{opacity:.12}50%{opacity:.42}}
+@media(prefers-reduced-motion:reduce){
+  .lore-tile.lore-awaiting::after{animation:none;opacity:.25}
+  .lore-tile.lore-awaiting .lore-diamond-outline polygon,.lore-tile.lore-awaiting .lore-outline circle{animation:none}
+}

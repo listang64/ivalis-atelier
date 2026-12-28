@@ -76,3 +76,14 @@ test('parent selector sorts by distance, excluding self and descendants',()=>{
  assert.deepEqual(parentCandidates(a,[a,b,c,d,e],{boxes}).map(i=>i.id),['c','b']);
  const old=[{from:'a',to:'b',created_at:1},{from:'c',to:'b',created_at:2}];assert.equal(loreParentMap([a,b,c],old).get('b'),'a');assert.equal(loreParentMap([a,{...b,parent_id:null},c],old).has('b'),false);
 });
+
+import {isLoreAwaitingVote} from './lore-map.js';
+test('the red pulse is gated by this viewer’s active pending vote, not the average',()=>{
+ assert.equal(isLoreAwaitingVote({state:'active',own_rating:null,average:5}),true);
+ assert.equal(isLoreAwaitingVote({state:'active',own_rating:1,average:1}),false);
+ assert.equal(isLoreAwaitingVote({state:'archived',own_rating:null,average:3}),false);
+ const css=readFileSync(new URL('./lore-map.css',import.meta.url),'utf8');
+ assert.match(css,/\.lore-tile\.lore-awaiting::after\s*\{/);
+ assert.match(css,/animation:lore-vote-pulse 2\.8s ease-in-out infinite/);
+ assert.match(css,/prefers-reduced-motion:reduce[\s\S]*\.lore-tile\.lore-awaiting::after\{animation:none/);
+});
