@@ -65,6 +65,7 @@ service cloud.firestore {
       allow update: if member() && resource.data.state != 'deleted' && validIdea(request.resource.data,id) && request.resource.data.edit_rev == resource.data.edit_rev + 1 && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','edit_rev']);
       allow update: if member() && resource.data.state == 'active' && validIdea(request.resource.data,id) && request.resource.data.edit_rev == resource.data.edit_rev + 1 && request.resource.data.get('space_extra',false) is bool && loreEdit(request.resource.data,resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','details','edit_rev','vote_round','space_extra']);
       allow update: if member() && resource.data.state == 'active' && validIdea(request.resource.data,id) && request.resource.data.edit_rev == resource.data.edit_rev + 1 && request.resource.data.space_extra is bool && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['space_extra','edit_rev']);
+      allow update: if member() && resource.data.state == 'active' && validIdea(request.resource.data,id) && request.resource.data.edit_rev == resource.data.edit_rev + 1 && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['parent_id','edit_rev']) && validLoreParent(request.resource.data,id);
       allow update: if muse() && resource.data.state != 'deleted' && validIdea(request.resource.data,id) && request.resource.data.edit_rev == resource.data.edit_rev + 1 && loreEdit(request.resource.data,resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['category','title','details','edit_rev','vote_round']);
     }
     function loreIdea(id) { return getAfter(/databases/$(database)/documents/lore_ideas/$(id)).data; }
@@ -76,6 +77,9 @@ service cloud.firestore {
     }
     function loreId(id) { return id is string && id.matches('[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}'); }
     function loreMapCategory(c) { return c in ['world','monsters','characters'] ? 'world' : c; }
+    function validLoreParent(d,id) {
+      return (d.parent_id == null || (loreId(d.parent_id) && d.parent_id != id && loreIdea(d.parent_id).state == 'active' && loreMapCategory(loreIdea(d.parent_id).category) == loreMapCategory(d.category) && loreIdea(d.parent_id).get('parent_id',null) != id)) && !(d.category == 'world' && d.title.matches('(?i)^\\s*ivalis\\s*$'));
+    }
     function validLoreLink(d,id) {
       return d.keys().hasOnly(['from','to','created_at']) && loreId(d.from) && loreId(d.to) && d.from != d.to && d.created_at is int && (id == d.from + '_' + d.to || id == d.to + '_' + d.from) &&
         loreIdea(d.from).state == 'active' && loreIdea(d.to).state == 'active' && loreMapCategory(loreIdea(d.from).category) == loreMapCategory(loreIdea(d.to).category) && loreIdea(d.from).get('parent_id','') != d.to && loreIdea(d.to).get('parent_id','') != d.from &&

@@ -28,3 +28,23 @@ test('existing connections deduplicate; editing invalidates both votes without r
 test('world, monster and character ideas can create cross-type links; other maps remain separate',async()=>{const p=await get(n,'/api/lore','POST',{category:'world',title:'Région',details:'',rating:5}),m=await get(b,'/api/lore','POST',{category:'monsters',title:'Créature',details:'',rating:3,parent_id:p.id}),c=await get(n,'/api/lore','POST',{category:'characters',title:'Héros',details:'',rating:4});assert.ok(m.id);assert.equal((await call(b,'/api/lore/'+m.id,'PATCH',{action:'link',target_id:c.id})).status,201);const data=await get(n,'/api/lore');assert.equal(data.ideas.find(x=>x.id===m.id).parent_id,p.id);assert.equal(data.ideas.find(x=>x.id===m.id).category,'monsters');assert.equal(data.ideas.find(x=>x.id===c.id).category,'characters');assert.ok(data.links.some(l=>l.from===m.id&&l.to===c.id));const other=await get(n,'/api/lore','POST',{category:'other',title:'Autre',details:'',rating:5});assert.equal((await call(n,'/api/lore/'+p.id,'PATCH',{action:'link',target_id:other.id})).status,409);});
 
 test('extra spacing is reversible without vote reset or link loss; text edit still resets votes',async()=>{const p=await get(n,'/api/lore','POST',{category:'world',title:'Pivot',details:'Détail',rating:5}),c=await get(n,'/api/lore','POST',{category:'monsters',title:'Child',details:'',rating:4,parent_id:p.id});const path='/api/lore/'+p.id;assert.equal((await call(b,path,'PATCH',{action:'vote',rating:3})).status,200);const r=await get(n,path,'PUT',{title:'Pivot',details:'Détail',rev:1,space_extra:true});assert.equal(r.changed,true);assert.equal(r.votes_reset,false);let data=await get(b,'/api/lore'),row=data.ideas.find(i=>i.id===p.id);assert.equal(row.space_extra,true);assert.equal(row.vote_count,2);assert.equal(row.average,4);assert.equal(row.own_rating,3);assert.equal(data.ideas.find(i=>i.id===c.id).parent_id,p.id);assert.equal((await call(n,path,'PUT',{title:'Pivot',details:'Détail',rev:1,space_extra:false})).status,409);assert.equal((await get(b,path,'PUT',{title:'Pivot',details:'Détail',rev:2,space_extra:false})).votes_reset,false);row=(await get(n,'/api/lore')).ideas.find(i=>i.id===p.id);assert.equal(row.space_extra,false);assert.equal(row.vote_count,2);assert.equal((await get(n,path,'PUT',{title:'Pivot modifié',details:'Détail',rev:3,space_extra:true})).votes_reset,true);row=(await get(b,'/api/lore')).ideas.find(i=>i.id===p.id);assert.equal(row.space_extra,true);assert.equal(row.vote_count,0);});
+
+test('reparent replaces the old link and keeps descendants, prior votes, and revision protection',async()=>{
+ const make=(title,parent_id)=>get(n,'/api/lore','POST',{category:'world',title,details:'',rating:5,...(parent_id?{parent_id}:{})});
+ const a=await make('First'),b1=await make('Second'),child=await make('Child',a.id),leaf=await make('Leaf',child.id),root=await make('IVALIS');
+ const path='/api/lore/'+child.id;await call(b,path,'PATCH',{action:'vote',rating:3});
+ assert.equal((await call(n,path,'PATCH',{action:'reparent',target_id:b1.id,rev:1})).status,200);
+ let data=await get(b,'/api/lore'),row=data.ideas.find(x=>x.id===child.id);
+ assert.equal(row.parent_id,b1.id);assert.equal(row.average,4);assert.equal(row.vote_count,2);assert.equal(data.ideas.find(x=>x.id===leaf.id).parent_id,child.id);
+ assert.equal((await call(n,path,'PATCH',{action:'reparent',target_id:a.id,rev:1})).status,409);
+ assert.equal((await call(n,path,'PATCH',{action:'reparent',target_id:leaf.id,rev:2})).status,409);
+ assert.equal((await call(n,'/api/lore/'+root.id,'PATCH',{action:'reparent',target_id:b1.id,rev:1})).status,409);
+ assert.equal((await call(n,path,'PATCH',{action:'reparent',target_id:null,rev:2})).status,200);
+ row=(await get(n,'/api/lore')).ideas.find(x=>x.id===child.id);assert.equal(row.parent_id,null);assert.equal(row.average,4);
+ // Old link documents are preserved, but never resurrect a superseded parent.
+ const x=await make('Historical parent'),y=await make('Historical child');
+ await call(n,'/api/lore/'+x.id,'PATCH',{action:'link',target_id:y.id});
+ assert.equal((await get(n,'/api/lore')).ideas.find(i=>i.id===y.id).parent_id,x.id);
+ await call(n,'/api/lore/'+y.id,'PATCH',{action:'reparent',target_id:b1.id,rev:1});
+ data=await get(n,'/api/lore');assert.equal(data.ideas.find(i=>i.id===y.id).parent_id,b1.id);assert.equal(data.ideas.find(i=>i.id===x.id).parent_id,null);assert.equal(data.links.some(l=>l.from===x.id&&l.to===y.id),false);
+});

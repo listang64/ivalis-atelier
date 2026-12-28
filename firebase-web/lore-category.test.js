@@ -67,3 +67,12 @@ test('extra space keeps both indirect descendants and independent components out
  for(const id of ['d','e','f','g'])assert.ok(dist('a',id)>=510,id+': '+dist('a',id));
  assert.equal(g.links.length,5);assert.equal(g.boxes.length,7);
 });
+
+import {parentCandidates,loreParentMap} from './lore-types.js';
+test('parent selector sorts by distance, excluding self and descendants',()=>{
+ const base={category:'world',state:'active',created_at:1,title:'Test'};
+ const a={...base,id:'a'},b={...base,id:'b'},c={...base,id:'c'},d={...base,id:'d',parent_id:'a'},e={...base,id:'e',category:'other'};
+ const boxes=[{idea:a,x:0,y:0},{idea:b,x:1000,y:0},{idea:c,x:50,y:0},{idea:d,x:10,y:0}];
+ assert.deepEqual(parentCandidates(a,[a,b,c,d,e],{boxes}).map(i=>i.id),['c','b']);
+ const old=[{from:'a',to:'b',created_at:1},{from:'c',to:'b',created_at:2}];assert.equal(loreParentMap([a,b,c],old).get('b'),'a');assert.equal(loreParentMap([a,{...b,parent_id:null},c],old).has('b'),false);
+});
