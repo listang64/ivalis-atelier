@@ -5,7 +5,7 @@ import {publishPDF,pdfBytes,requestPDF,reportMeta,validDate} from './reports.js'
 const headers={'Cache-Control':'no-store','Content-Type':'application/json','X-Content-Type-Options':'nosniff'};
 const json=(v,status=200)=>Response.json(v,{status,headers});
 const pick=(a,fields)=>Object.fromEntries(Object.keys(fields).filter(k=>Object.hasOwn(a,k)).map(k=>[k,a[k]]));
-const serverInfo={name:'ivalis-atelier-muse',version:'2.2.0'},capabilities={tools:{}};
+const serverInfo={name:'ivalis-atelier-muse',version:'2.2.1'},capabilities={tools:{}};
 const versions=['2026-07-28','2025-11-25','2025-06-18','2025-03-26'];
 const filter=(rows,a,keys)=>rows.filter(row=>keys.every(k=>a[k]===undefined||a[k]===row[k]));
 export async function callTool(name,a,agent){
@@ -25,7 +25,7 @@ export async function callTool(name,a,agent){
   const saved=await api('/api/prompts','PUT',{rev:a.rev,groups,bubbles});return {id,rev:saved.rev};
  }
  if(name==='list_lore'){const d=await api('/api/lore');return {author:d.author,ideas:filter(d.ideas,a,['state','category']).map(({edit_rev,...x})=>({...x,rev:edit_rev}))};}
- if(name==='create_lore'){const id=await stable(name,a.request_id);return api('/api/lore','POST',{details:'',...pick(a,museLoreFields),rating:a.rating},id);}
+ if(name==='create_lore'){const id=await stable(name,a.request_id);return api('/api/lore','POST',{details:'',...pick(a,museLoreFields),rating:a.rating,...(a.parent_id?{parent_id:a.parent_id}:{})},id);}
  if(name==='update_lore')return store.transaction(async tr=>{const old=await tr.get('lore_ideas',a.id);museAssert(old&&old.state!=='deleted','Idée introuvable.',404);museAssert(old.edit_rev===a.rev,'Idée modifiée depuis la lecture.',409);const p=pick(a,museLoreFields);museAssert(Object.keys(p).length,'Aucun champ à modifier.');const next={...old,...p,edit_rev:old.edit_rev+1};museAssert(['world','characters','monsters','scenarios','other'].includes(next.category)&&next.title.trim()&&next.title.length<=100&&next.details.length<=4000,'Idée invalide.');tr.set('lore_ideas',a.id,{...next,title:next.title.trim(),details:next.details.trim()});return{id:a.id,rev:next.edit_rev};});
  if(name==='list_sheets')return api('/api/tasks/'+a.task_id+'/sheets');
  if(name==='get_sheet')return api('/api/tasks/'+a.task_id+'/sheets/'+a.id);

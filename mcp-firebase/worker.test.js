@@ -41,3 +41,5 @@ test('question groups: linked owner, stable retry, answers only once validated, 
  assert.equal((await rpc('create_question_group',p,'journal')).status,403);
  assert.ok((await (await rpc('delete_question_group',{id:g.id})).json()).error);
 });
+
+test('MCP can create a linked lore idea without modifying the parent',async()=>{const p=await callTool('create_lore',{request_id:'linked-root',category:'monsters',title:'Origin',rating:4},muse);const c=await callTool('create_lore',{request_id:'linked-child',category:'monsters',title:'Linked',rating:5,parent_id:p.id},muse);const l=await callTool('list_lore',{category:'monsters'},muse);assert.equal(l.ideas.find(i=>i.id===c.id).parent_id,p.id);assert.equal(l.ideas.find(i=>i.id===p.id).rev,1);await assert.rejects(()=>callTool('create_lore',{request_id:'linked-wrong',category:'world',title:'Wrong',rating:3,parent_id:p.id},muse));});

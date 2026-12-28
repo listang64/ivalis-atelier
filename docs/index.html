@@ -1,5 +1,5 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>Ivalis · Atelier</title><meta name="atelier-release" content="d13ebe164fc2d8c19d71">  <script type="module" crossorigin src="./assets/index-CuK_4Oyi.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CxZmI674.css">
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>Ivalis · Atelier</title><meta name="atelier-release" content="232a1ff2bc8d3081bf6b">  <script type="module" crossorigin src="./assets/index-C28gCx4M.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-s1XVgsDa.css">
 </head><body><section id="accessGate" aria-label="Connexion Ivalis Atelier"><div><p class="eyebrow">IVALIS / ATELIER</p><h1>Ton atelier de développement</h1><p id="accessStatus" role="status">Vérification de la connexion…</p><button id="accessLogin" class="primary" hidden>Se connecter avec Google</button><button id="accessOther" hidden>Choisir un autre compte</button></div></section><div id="privateApp" hidden>
 <header class="bar"><a class="brand" href="./" aria-label="Ivalis · Atelier"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 37 12v16L20 38 3 28V12Z M20 8l11 6-11 17-11-17z M20 8v23"/></svg><span>IVALIS <b>/</b> ATELIER</span></a>
 <nav class="sections" aria-label="Sections de l’atelier"><a href="#tableau" id="boardNav" aria-current="page">Tableau</a><a href="#actu" id="newsNav">Actu IA</a><a href="#prompts" id="promptsNav">Prompts</a><a href="#lore" id="loreNav">LORE</a><a href="#patch-note" id="patchNav">Patch note</a></nav>
@@ -44,7 +44,7 @@
 </section>
 <section id="loreView" class="prompt-workshop lore-view" aria-labelledby="loreTitle" hidden>
   <div class="prompt-hero lore-hero">
-    <div><p class="eyebrow">CARNET D’IVALIS</p><h1 id="loreTitle">LORE</h1><p>Proposez vos idées, votez de 1 à 5 et voyez lesquelles prennent racine.</p></div>
+    <div><p class="eyebrow">CARNET D’IVALIS</p><h1 id="loreTitle">LORE</h1><p>Explorez les rubriques, reliez vos idées et votez de 1 à 5.</p></div>
     <button id="loreNew" class="primary" type="button" disabled>＋ Proposer une idée</button>
   </div>
   <div class="lore-toolbar">
@@ -52,7 +52,7 @@
       <button id="loreActive" type="button" aria-pressed="true" class="active">Idées</button>
       <button id="loreArchived" type="button" aria-pressed="false">Archives</button>
     </div>
-    <span class="lore-order">Tri par moyenne dans chaque rubrique</span>
+    <span id="loreMapHint" class="lore-order">Choisis une rubrique pour ouvrir sa carte.</span>
   </div>
   <p id="loreStatus" role="status">Chargement…</p>
   <button id="loreRetry" type="button" hidden>Réessayer</button>
@@ -68,7 +68,7 @@
 <dialog id="loreDialog" aria-labelledby="loreDialogTitle">
   <form id="loreForm">
     <header><h2 id="loreDialogTitle">Proposer une idée</h2><button id="loreClose" type="button" aria-label="Fermer">×</button></header>
-    <p id="loreAuthor"></p>
+    <p id="loreAuthor"></p><p id="loreParent" class="lore-parent-label" hidden></p>
     <label>Rubrique<select name="category" required>
       <option value="world">Monde</option><option value="characters">Personnages</option>
       <option value="monsters">Monstres</option><option value="scenarios">Scénarios</option><option value="other">Autre</option>
@@ -86,6 +86,7 @@
     <div class="actions"><button id="loreSubmit" class="primary" type="submit">Ajouter l’idée</button></div>
   </form>
 </dialog>
+<dialog id="loreDetail" aria-labelledby="loreDetailTitle"><header><p class="eyebrow" id="loreDetailKicker">LORE</p><button id="loreDetailClose" type="button" aria-label="Fermer">×</button></header><div id="loreDetailBody"></div><p id="loreDetailStatus" role="status"></p></dialog>
 <dialog id="qDialog" aria-labelledby="qTitle">
   <header><div><p class="eyebrow" id="qKicker"></p><h2 id="qTitle"></h2></div><button id="qClose" type="button" aria-label="Fermer">×</button></header>
   <div id="qBody"></div>
