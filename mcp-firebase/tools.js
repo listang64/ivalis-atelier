@@ -26,7 +26,7 @@ const museTools=[
   museTool('rename_prompt_group','Renommer un groupe existant sans modifier ses prompts.',{id:museId,rev:museRev,name:museText(80,'Nom du groupe')},['id','rev','name']),
   museTool('list_lore','Lire les idées, rubriques, auteurs, notes et archives (la note propre est celle de Nico).',{state:museEnum(['active','archived']),category:museLoreFields.category},[],true),
   museTool('create_lore','Proposer une idée au nom de Nico. La note obligatoire de départ doit être celle expressément donnée par Nico ; ne pas l’inventer. parent_id facultatif : idée active de la même rubrique à laquelle relier la nouvelle idée.',{request_id:museRequestId,...museLoreFields,parent_id:museId,rating:{type:'integer',minimum:1,maximum:5}},['request_id','category','title','rating']),
-  museTool('update_lore','Modifier le titre, la rubrique ou le détail en conservant l’auteur et les votes. Pour une idée de Ben, agir uniquement sur instruction explicite de Nico.',{id:museId,rev:museRev,...museLoreFields},['id','rev']),
+  museTool('update_lore','Modifier le titre, la rubrique ou le détail en conservant l’auteur. Toute modification effective réinitialise les votes, et chacun pourra noter à nouveau. Pour une idée de Ben, agir uniquement sur instruction explicite de Nico.',{id:museId,rev:museRev,...museLoreFields},['id','rev']),
   museTool('list_sheets','Lister les tableurs liés à une tâche.',{task_id:museId},['task_id'],true),
   museTool('get_sheet','Lire le contenu et la mise en forme d’un tableur lié.',{task_id:museId,id:museId},['task_id','id'],true),
   museTool('create_sheet','Créer un tableur dans une tâche existante.',{task_id:museId,...museSheetFields},['task_id','title','rows','cols','cells','headings']),
