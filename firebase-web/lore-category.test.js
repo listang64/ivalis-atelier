@@ -46,3 +46,24 @@ test('explicit IVALIS nucleus takes precedence over a larger linked original fam
  const ideas=[{...base,id:'region',created_at:1},{...base,id:'b',parent_id:'region',created_at:2},{...base,id:'c',parent_id:'region',created_at:3},{...base,id:'core',title:'IVALIS',created_at:4}];
  const g=layoutLore(ideas,[{from:'region',to:'core'}]);assert.equal(g.boxes[0].idea.id,'core');assert.equal(g.links.length,3);
 });
+
+test('growing branch extends on a straight axis and gives six satellites one compact circle',()=>{
+ const base={category:'world',state:'active',vote_count:1,average:4};
+ const baseIdeas=[{...base,id:'a',title:'IVALIS',created_at:1},{...base,id:'b',created_at:2,parent_id:'a',average:5},{...base,id:'c',created_at:3,parent_id:'a'},{...base,id:'d',created_at:4,parent_id:'a'},{...base,id:'e',created_at:5,parent_id:'b'},{...base,id:'f',created_at:6,parent_id:'b',average:3},{...base,id:'g',created_at:7,parent_id:'b',category:'monsters',average:5},{...base,id:'h',created_at:8,parent_id:'b',category:'characters',average:3}];
+ for(const spaced of [false,true]){
+   const ideas=[...baseIdeas,...Array.from({length:6},(_,i)=>({...base,id:'test'+i,created_at:9+i,parent_id:'e',average:1}))].map(i=>({...i,space_extra:spaced&&i.id==='b'}));
+   const g=layoutLore(ideas),pos=new Map(g.boxes.map(b=>[b.idea.id,b])),dist=(a,b)=>Math.hypot(pos.get(a).x-pos.get(b).x,pos.get(a).y-pos.get(b).y);
+   const childDistances=Array.from({length:6},(_,i)=>dist('e','test'+i));
+   assert.ok(dist('b','e')>dist('b','h')+100);assert.ok(Math.max(...childDistances)<400);assert.ok(Math.max(...childDistances)-Math.min(...childDistances)<.001);
+   const path=(a,b)=>wirePath(pos.get(a),pos.get(b),g.boxes);assert.ok(!path('b','e').includes('Q'));for(let i=0;i<6;i++)assert.ok(!path('e','test'+i).includes('Q'));
+   for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth||Math.abs(a.y-b.y)>=tileHeight);}
+   assert.deepEqual(layoutLore([...ideas].reverse()),g);
+ }
+});
+test('extra space keeps both indirect descendants and independent components outside the protected nucleus',()=>{
+ const base={category:'world',state:'active',vote_count:1,average:4};
+ const ideas=[{...base,id:'a',title:'IVALIS',created_at:1,space_extra:true},{...base,id:'b',created_at:2,parent_id:'a'},{...base,id:'c',created_at:3,parent_id:'a'},{...base,id:'d',created_at:4,parent_id:'b'},{...base,id:'e',created_at:5,parent_id:'b'},{...base,id:'f',created_at:6},{...base,id:'g',created_at:7,parent_id:'f'}];
+ const g=layoutLore(ideas),pos=new Map(g.boxes.map(b=>[b.idea.id,b])),dist=(a,b)=>Math.hypot(pos.get(a).x-pos.get(b).x,pos.get(a).y-pos.get(b).y);
+ for(const id of ['d','e','f','g'])assert.ok(dist('a',id)>=510,id+': '+dist('a',id));
+ assert.equal(g.links.length,5);assert.equal(g.boxes.length,7);
+});
