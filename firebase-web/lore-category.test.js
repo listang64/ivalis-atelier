@@ -30,3 +30,19 @@ test('extra space doubles the local linked distance and restores the original ar
 
 test('original parent remains central even when a subregion has more children; direct children stay close',()=>{
  const base={category:'world',state:'active',vote_count:1,average:4};const ideas=[{...base,id:'ivalis',created_at:1},{...base,id:'terres',created_at:2,parent_id:'ivalis',average:5},{...base,id:'desert',created_at:3,parent_id:'ivalis'},{...base,id:'vallee',created_at:4,parent_id:'ivalis'},{...base,id:'capital',created_at:5,parent_id:'terres'},{...base,id:'lac',created_at:6,parent_id:'terres'},{...base,id:'loup',created_at:7,parent_id:'terres',category:'monsters'}];const g=layoutLore(ideas);assert.equal(g.boxes[0].idea.id,'ivalis');const boxes=new Map(g.boxes.map(b=>[b.idea.id,b])),distance=(a,b)=>Math.hypot(boxes.get(a).x-boxes.get(b).x,boxes.get(a).y-boxes.get(b).y);const direct=['terres','desert','vallee'].map(id=>distance(id,'ivalis'));assert.ok(Math.max(...direct)-Math.min(...direct)<.001);assert.ok(Math.max(...direct)<350);for(const id of ['capital','lac','loup'])assert.ok(distance(id,'terres')<400);assert.equal(g.links.length,6);for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth||Math.abs(a.y-b.y)>=tileHeight);}});
+
+test('a named world nucleus stays central and four mixed children use a compact balanced arc',()=>{
+ const base={category:'world',state:'active',vote_count:1,average:4};
+ const ideas=[{...base,id:'a',title:'IVALIS',created_at:1},{...base,id:'b',created_at:2,parent_id:'a',average:5},{...base,id:'c',created_at:3,parent_id:'a'},{...base,id:'d',created_at:4,parent_id:'a'},{...base,id:'e',created_at:5,parent_id:'b'},{...base,id:'f',created_at:6,parent_id:'b',average:3},{...base,id:'g',created_at:7,parent_id:'b',category:'monsters',average:5},{...base,id:'h',created_at:8,parent_id:'b',category:'characters',average:3}];
+ const g=layoutLore(ideas);const b=new Map(g.boxes.map(x=>[x.idea.id,x]));const dist=(a,c)=>Math.hypot(b.get(a).x-b.get(c).x,b.get(a).y-b.get(c).y);
+ assert.equal(g.boxes[0].idea.id,'a');
+ for(const ids of [['a','b','c','d'],['b','e','f','g','h']]){const ds=ids.slice(1).map(id=>dist(ids[0],id));assert.ok(Math.max(...ds)<350,ds.join(','));assert.ok(Math.max(...ds)-Math.min(...ds)<.001);}
+ assert.ok(g.width<1200);assert.ok(g.height<1500);
+ assert.ok(Math.abs(b.get('a').x+tileWidth/2-g.width/2)<.01);assert.ok(Math.abs(b.get('a').y+tileHeight/2-g.height/2)<.01);
+ const unrelated={...base,id:'independent',created_at:9};const expanded=layoutLore([...ideas,unrelated]);assert.equal(expanded.links.length,g.links.length);const core=expanded.boxes.find(x=>x.idea.id==='a');assert.ok(Math.abs(core.x+tileWidth/2-expanded.width/2)<.01);assert.ok(Math.abs(core.y+tileHeight/2-expanded.height/2)<.01);
+});
+test('explicit IVALIS nucleus takes precedence over a larger linked original family without creating links',()=>{
+ const base={category:'world',state:'active',vote_count:1,average:4};
+ const ideas=[{...base,id:'region',created_at:1},{...base,id:'b',parent_id:'region',created_at:2},{...base,id:'c',parent_id:'region',created_at:3},{...base,id:'core',title:'IVALIS',created_at:4}];
+ const g=layoutLore(ideas,[{from:'region',to:'core'}]);assert.equal(g.boxes[0].idea.id,'core');assert.equal(g.links.length,3);
+});

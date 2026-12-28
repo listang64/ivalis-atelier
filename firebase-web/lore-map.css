@@ -22,3 +22,5 @@
 
 /* Type identity remains independent of the vote colour. */
 .lore-tile[data-type=monsters] .lore-tile-title,#loreDetailBody[data-type=monsters] #loreDetailTitle{color:#ffb1b8}.lore-tile[data-type=characters] .lore-tile-title,#loreDetailBody[data-type=characters] #loreDetailTitle{color:#acd8ff}
+
+.lore-detail-space{width:100%;margin:0 0 .65rem}

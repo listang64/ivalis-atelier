@@ -20,17 +20,17 @@ function hubFor(group,adj,byId,childrenCount){const max=Math.max(...group.map(id
 // Put the heavier subbranches opposite one another to keep the visual mass balanced.
 function assignSlots(ids,angles,size,byId){const todo=[...ids].sort((a,b)=>size.get(b)-size.get(a)||rated(byId.get(a),byId.get(b))),spots=angles.map((a,i)=>({a,i})),out=[];let x=0,y=0;for(const id of todo){const w=Math.sqrt(size.get(id));spots.sort((a,b)=>Math.hypot(x+w*Math.cos(a.a),y+w*Math.sin(a.a))-Math.hypot(x+w*Math.cos(b.a),y+w*Math.sin(b.a))||a.i-b.i);const {a,i}=spots.shift();out.push({id,angle:a,i});x+=w*Math.cos(a);y+=w*Math.sin(a);}return out.sort((a,b)=>a.i-b.i);}
 function placeRing(parent,ids,placed,size,byId,{full,ring,lastRadius}){
- const n=ids.length,sweep=full?TAU:Math.PI*1.35,mid=full?-Math.PI/2+.24:parent.angle;
+ const n=ids.length,mid=full?-Math.PI/2+.24:parent.angle;
  const baseRadius=Math.max((full?255:230)*(extra(parent)||ids.some(id=>byId.get(id).space_extra===true)?2:1),lastRadius?lastRadius+Math.hypot(tileWidth+gap,tileHeight+gap)*.84:0);
- const startAngles=offset=>Array.from({length:n},(_,i)=>full?mid+offset+TAU*i/n:mid+offset+(n===1?0:(i/(n-1)-.5)*sweep));
+ const startAngles=(offset,sweep)=>Array.from({length:n},(_,i)=>full?mid+offset+TAU*i/n:mid+offset+(n===1?0:(i/(n-1)-.5)*sweep));
  let best;
  // Every candidate ring is accepted as a unit: even spacing and distance,
  // never pushing just one sibling far out of alignment.
- for(let radius=baseRadius;;radius+=28){let chosen=null;const offsets=full?Array.from({length:12},(_,i)=>(i+(ring%2?.5:0))*TAU/n/12):[0,.13,-.13,.27,-.27,.45,-.45,.65,-.65,.9,-.9,1.15,-1.15,1.45,-1.45,1.75,-1.75];
-   for(const offset of offsets){const angles=startAngles(offset),pts=assignSlots(ids,angles,size,byId).map(({id,angle})=>({idea:byId.get(id),...point(parent,angle,radius)}));if(pts.some((p,i)=>!placed.every(b=>separated(p,b))||pts.slice(0,i).some(b=>!separated(p,b))))continue;
+ for(let radius=baseRadius;;radius+=28){let chosen=null;const offsets=full?Array.from({length:16},(_,i)=>(i+(ring%2?.5:0))*TAU/n/16):[0,.12,-.12,.24,-.24,.36,-.36,.5,-.5,.7,-.7,.9,-.9,1.15,-1.15,1.45,-1.45,1.75,-1.75];const sweeps=full?[TAU]:n===1?[0]:[.5,.65,.8,.9,1,1.1,1.2,1.35,1.5].map(x=>x*Math.PI);
+   for(const sweep of sweeps)for(const offset of offsets){const angles=startAngles(offset,sweep),pts=assignSlots(ids,angles,size,byId).map(({id,angle})=>({idea:byId.get(id),...point(parent,angle,radius)}));if(pts.some((p,i)=>!placed.every(b=>separated(p,b))||pts.slice(0,i).some(b=>!separated(p,b))))continue;
      const obstruction=pts.reduce((sum,p)=>sum+placed.filter(b=>b!==parent&&crosses(parent,p,b)).length,0);
      const dx=pts.reduce((s,p)=>s+p.x-parent.x,0)/n,dy=pts.reduce((s,p)=>s+p.y-parent.y,0)/n;
-     const score=obstruction*200+(full?Math.hypot(dx,dy)*.1:Math.abs(offset)*20)+Math.abs(offset)*.01;
+     const score=obstruction*200+(full?Math.hypot(dx,dy)*.1:Math.abs(offset)*20+Math.abs(sweep-Math.PI)*5)+Math.abs(offset)*.01;
      if(!chosen||score<chosen.score)chosen={angles,radius,score,obstruction};
    }
    // Stay on the closest viable ring. A wire detour is preferable to
@@ -43,12 +43,14 @@ function placeRing(parent,ids,placed,size,byId,{full,ring,lastRadius}){
 // families, but never reverse a parent-child chain merely because a child has
 // more links than its original parent.
 function hierarchy(group,adj,byId,childrenCount,edges){
+ const centre=group.find(id=>byId.get(id).category==='world'&&byId.get(id).title?.trim().toUpperCase()==='IVALIS');
  const groupSet=new Set(group),parent=new Map(),rootOf=id=>{while(parent.has(id))id=parent.get(id);return id;};
  for(const id of [...group].sort((a,b)=>stable(byId.get(a),byId.get(b)))){const p=byId.get(id).parent_id;if(groupSet.has(p)&&adj.get(id).includes(p)&&rootOf(p)!==id)parent.set(id,p);}
- if(!parent.size){const hub=hubFor(group,adj,byId,childrenCount),tree=new Map(group.map(id=>[id,[]])),queue=[hub],seen=new Set(queue);for(let i=0;i<queue.length;i++)for(const id of [...adj.get(queue[i])].sort((a,b)=>stable(byId.get(a),byId.get(b)))){if(seen.has(id))continue;seen.add(id);queue.push(id);tree.get(queue[i]).push(id);}return {hub,tree,queue};}
+ if(!parent.size){const hub=centre??hubFor(group,adj,byId,childrenCount),tree=new Map(group.map(id=>[id,[]])),queue=[hub],seen=new Set(queue);for(let i=0;i<queue.length;i++)for(const id of [...adj.get(queue[i])].sort((a,b)=>stable(byId.get(a),byId.get(b)))){if(seen.has(id))continue;seen.add(id);queue.push(id);tree.get(queue[i]).push(id);}return {hub,tree,queue};}
  // Pick the original root of the largest actual family as the centre.
+ if(centre){let child=centre,p=parent.get(child);parent.delete(child);while(p){const next=parent.get(p);parent.set(p,child);child=p;p=next;}}
  const counts=new Map();for(const id of group){const r=rootOf(id);counts.set(r,(counts.get(r)??0)+1);}
- const hub=[...counts.keys()].sort((a,b)=>counts.get(b)-counts.get(a)||adj.get(b).length-adj.get(a).length||stable(byId.get(a),byId.get(b)))[0];
+ const hub=centre??[...counts.keys()].sort((a,b)=>counts.get(b)-counts.get(a)||adj.get(b).length-adj.get(a).length||stable(byId.get(a),byId.get(b)))[0];
  const connected=new Set(group.filter(id=>rootOf(id)===hub));
  // Join other original families only at their roots, via a real connecting edge.
  // Secondary cross-links remain visible, without stealing any existing child.
@@ -74,13 +76,16 @@ export function layoutLore(ideas,relations=[]){
  for(const i of sorted){if(seen.has(i.id))continue;const group=[i.id];seen.add(i.id);for(let j=0;j<group.length;j++)for(const id of adj.get(group[j])){if(seen.has(id))continue;seen.add(id);group.push(id);}groups.push(arrange(group,adj,byId,childrenCount,[...edges.values()]));}
  // Pack the largest groups first, centre each row and align the groups by their
  // hubs rather than collecting every independent card on the far left.
- groups.sort((a,b)=>b.local.length-a.local.length||stable(byId.get(a.hub),byId.get(b.hub)));
+ groups.sort((a,b)=>Number(byId.get(b.hub).category==='world'&&byId.get(b.hub).title?.trim().toUpperCase()==='IVALIS')-Number(byId.get(a.hub).category==='world'&&byId.get(a.hub).title?.trim().toUpperCase()==='IVALIS')||b.local.length-a.local.length||stable(byId.get(a.hub),byId.get(b.hub)));
  const target=Math.max(850,...groups.map(g=>g.w),Math.sqrt(groups.reduce((sum,g)=>sum+(g.w+clusterGap)*(g.h+clusterGap),0)*1.3));
  const rows=[];for(const g of groups){let row=rows.at(-1);if(!row||row.w+clusterGap+g.w>target){row={groups:[],w:0,h:0};rows.push(row);}row.w+=(row.groups.length?clusterGap:0)+g.w;row.h=Math.max(row.h,g.h);row.groups.push(g);}
- const width=Math.max(320,...rows.map(r=>r.w+2*pad)),boxes=[];let y=pad;
+ let width=Math.max(320,...rows.map(r=>r.w+2*pad));const boxes=[];let y=pad;
  for(const row of rows){let x=(width-row.w)/2;for(const g of row.groups){for(const b of g.local)boxes.push({idea:b.idea,x:x+g.halfW+b.x-tileWidth/2,y:y+row.h/2+b.y-tileHeight/2});x+=g.w+clusterGap;}y+=row.h+clusterGap;}
+ let height=Math.max(250,y-clusterGap+pad);
+ const core=boxes.find(b=>b.idea.category==='world'&&b.idea.title?.trim().toUpperCase()==='IVALIS');
+ if(core){const cx=core.x+tileWidth/2,cy=core.y+tileHeight/2,halfW=Math.max(cx,width-cx),halfH=Math.max(cy,height-cy);for(const b of boxes){b.x+=halfW-cx;b.y+=halfH-cy;}width=2*halfW;height=2*halfH;}
  const positions=new Map(boxes.map(b=>[b.idea.id,b]));const links=[...edges.values()].map(({from,to})=>({from:positions.get(from),to:positions.get(to)}));
- return {boxes,links,width,height:Math.max(250,y-clusterGap+pad)};
+ return {boxes,links,width,height};
 }
 // Keep outer-ring spokes legible: if a straight connection crosses another
 // vignette, route it around the nearest free corner(s) instead of under it.
