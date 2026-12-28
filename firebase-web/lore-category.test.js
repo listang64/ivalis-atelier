@@ -8,7 +8,7 @@ test('three visible lore maps and preserved creation types',()=>{
  for(const [key,label] of loreSections)assert.ok(html.includes('<option value="'+key+'">'+label+'</option>'));
 });
 
-import {layoutLore,tileWidth,tileHeight,wirePath} from './lore-layout.js';
+import {layoutLore,tileWidth,tileHeight,wirePath,straightEdgesCross} from './lore-layout.js';
 test('automatic forest layout has no overlapping tiles and places linked ideas below parents',()=>{const ideas=Array.from({length:80},(_,i)=>({id:String(i),category:'monsters',state:'active',average:i%5+1,vote_count:1,created_at:i,...(i%4?{parent_id:String(Math.floor((i-1)/3))}:{})}));const g=layoutLore(ideas);assert.equal(g.boxes.length,ideas.length);assert.equal(g.links.length,60);for(const l of g.links)assert.notEqual(l.from.idea.id,l.to.idea.id);for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth||Math.abs(a.y-b.y)>=tileHeight);}assert.deepEqual(layoutLore([...ideas].reverse()),g);});
 test('missing or archived parent and malformed cycles retain all ideas',()=>{const base={category:'monsters',state:'active',average:3,vote_count:1,created_at:0};const ideas=[{...base,id:'a',parent_id:'b'},{...base,id:'b',parent_id:'a'},{...base,id:'c',parent_id:'missing'},{...base,id:'d',parent_id:'d'}];const g=layoutLore(ideas);assert.equal(g.boxes.length,4);assert.equal(g.links.length,1);});
 
@@ -22,7 +22,7 @@ test('large constellations use score-ranked inner and outer rings; no overlaps o
  const base={category:'monsters',state:'active',vote_count:1};const hub={...base,id:'hub',created_at:0,average:3};const ideas=[hub,...Array.from({length:24},(_,i)=>({...base,id:'n'+i,created_at:i+1,average:(24-i)/5,parent_id:'hub'}))];const g=layoutLore(ideas);const h=g.boxes.find(b=>b.idea.id==='hub');const peers=g.boxes.filter(b=>b!==h).sort((a,b)=>b.idea.average-a.idea.average);const ring=peers.map(b=>Math.round(Math.hypot(b.x-h.x,b.y-h.y)));assert.ok(new Set(ring).size>1);for(let i=1;i<ring.length;i++)assert.ok(ring[i]>=ring[i-1]);assert.equal(g.links.length,24);assert.equal(g.boxes.length,25);for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth||Math.abs(a.y-b.y)>=tileHeight);}assert.deepEqual(layoutLore([...ideas].reverse()),g);
 });
 
-test('straight wires stay straight; obstructed spokes detour around another tile',()=>{const a={idea:{id:'a'},x:0,y:0},b={idea:{id:'b'},x:800,y:0},c={idea:{id:'c'},x:400,y:0};assert.ok(!wirePath(a,b,[a,b]).includes('Q'));assert.ok(wirePath(a,b,[a,b,c]).includes('Q'));});
+test('wires always remain straight even when the layout is being evaluated',()=>{const a={idea:{id:'a'},x:0,y:0},b={idea:{id:'b'},x:800,y:0},c={idea:{id:'c'},x:400,y:0};assert.ok(!wirePath(a,b,[a,b]).includes('Q'));assert.ok(!wirePath(a,b,[a,b,c]).includes('Q'));});
 
 test('mixed world types are connected in one stable layout without data migration',()=>{const base={state:'active',average:4,vote_count:1,created_at:1};const ideas=[{...base,id:'a',category:'world'},{...base,id:'m',category:'monsters',parent_id:'a'},{...base,id:'p',category:'characters'},{...base,id:'s',category:'scenarios'}];const links=[{from:'m',to:'p'},{from:'p',to:'s'}];const g=layoutLore(ideas,links);assert.equal(g.links.length,2);assert.equal(g.boxes.length,4);assert.deepEqual(g,layoutLore([...ideas].reverse(),[...links].reverse()));});
 
@@ -86,4 +86,42 @@ test('the red pulse is gated by this viewer’s active pending vote, not the ave
  assert.match(css,/\.lore-tile\.lore-awaiting::after\s*\{/);
  assert.match(css,/animation:lore-vote-pulse 2\.8s ease-in-out infinite/);
  assert.match(css,/prefers-reduced-motion:reduce[\s\S]*\.lore-tile\.lore-awaiting::after\{animation:none/);
+});
+
+// Independent checks on every rendered line, including contact with a
+// third tile's conservative rectangle. A line may share its own endpoint.
+function assertPlanarForest(g){
+ const center=b=>({idea:b.idea,x:b.x+tileWidth/2,y:b.y+tileHeight/2});
+ const points=new Map(g.boxes.map(b=>[b.idea.id,center(b)]));
+ const wires=g.links.map(l=>[points.get(l.from.idea.id),points.get(l.to.idea.id)]);
+ for(let i=0;i<wires.length;i++){const [a,b]=wires[i];for(let j=i+1;j<wires.length;j++)assert.ok(!straightEdgesCross(a,b,...wires[j]),'Crossing '+a.idea.id+'–'+b.idea.id);
+  for(const p of points.values()){if(p===a||p===b)continue;const corners=[{x:p.x-tileWidth/2,y:p.y-tileHeight/2},{x:p.x+tileWidth/2,y:p.y-tileHeight/2},{x:p.x+tileWidth/2,y:p.y+tileHeight/2},{x:p.x-tileWidth/2,y:p.y+tileHeight/2}];for(let j=0;j<4;j++)assert.ok(!straightEdgesCross(a,b,corners[j],corners[(j+1)%4]),'Wire through '+p.idea.id);}
+  assert.match(wirePath(g.links[i].from,g.links[i].to),/^M[-.\de+]+ [-.\de+]+ L[-.\de+]+ [-.\de+]+$/);
+ }
+ for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth||Math.abs(a.y-b.y)>=tileHeight,'overlap');}
+}
+test('second ring reserves the regional family’s own sector, every straight wire remains clear',()=>{
+ const b={category:'world',state:'active',average:3,vote_count:1};
+ for(const n of [8,10,11,12,16,25])for(const extra of [false,true]){
+   const ideas=[{...b,id:'root',title:'IVALIS',created_at:1,average:5,space_extra:extra},{...b,id:'region',created_at:2,parent_id:'root',average:4},...Array.from({length:n-1},(_,i)=>({...b,id:'region'+i,parent_id:'root',created_at:i+3,average:2+(i%3)})),...Array.from({length:4},(_,i)=>({...b,id:'child'+i,parent_id:'region',created_at:50+i,category:i===0?'monsters':i===1?'characters':'world'}))];
+   const g=layoutLore(ideas);assert.equal(g.boxes.length,ideas.length);assert.equal(g.links.length,ideas.length-1);assertPlanarForest(g);
+   const p=new Map(g.boxes.map(x=>[x.idea.id,x])),dist=(a,b)=>Math.hypot(p.get(a).x-p.get(b).x,p.get(a).y-p.get(b).y);
+   assert.ok(dist('root','region')>Math.max(...ideas.filter(x=>x.parent_id==='root'&&x.id!=='region').map(x=>dist('root',x.id))));
+   const ordinary=ideas.filter(i=>i.parent_id==='root'&&i.id!=='region').sort((a,b)=>b.average-a.average||a.created_at-b.created_at);for(let i=1;i<ordinary.length;i++)assert.ok(dist('root',ordinary[i].id)>=dist('root',ordinary[i-1].id)-.001);
+   if(extra)for(const child of ideas.filter(x=>x.parent_id==='region'))assert.ok(dist('root',child.id)>=510);
+   assert.deepEqual(layoutLore([...ideas].reverse()),g);
+ }
+});
+test('varied multi-level trees never cross straight connections or overlap',()=>{
+ const b={category:'world',state:'active',average:3,vote_count:1};
+ for(let seed=1;seed<=15;seed++){
+  let r=seed;const next=()=>{r=(r*1664525+1013904223)>>>0;return r/4294967296;};
+  const ideas=[{...b,id:'root',title:'IVALIS',created_at:0}];for(let i=1;i<32;i++){const parent=ideas[Math.floor(next()*i)];ideas.push({...b,id:'node'+i,parent_id:parent.id,created_at:i,category:['world','monsters','characters'][Math.floor(next()*3)],average:1+Math.floor(next()*5),space_extra:next()<.08});}
+  const g=layoutLore(ideas);assert.equal(g.links.length,31);assertPlanarForest(g);
+ }
+});
+test('a desktop-wide sector drawing rotates without losing planarity or parent placement',()=>{
+ const b={category:'world',state:'active',average:3,vote_count:1},ideas=[{...b,id:'root',title:'IVALIS',created_at:1},{...b,id:'branch',parent_id:'root',created_at:2},...Array.from({length:10},(_,i)=>({...b,id:'leaf'+i,parent_id:'root',created_at:i+3})),...Array.from({length:4},(_,i)=>({...b,id:'child'+i,parent_id:'branch',created_at:30+i}))];
+ const portrait=layoutLore(ideas,[],{aspect:.6}),desktop=layoutLore(ideas,[],{aspect:2});assertPlanarForest(portrait);assertPlanarForest(desktop);assert.ok(desktop.width>desktop.height);
+ const fit=g=>Math.min(2/g.width,1/g.height);assert.ok(fit(desktop)>=fit(portrait));
 });

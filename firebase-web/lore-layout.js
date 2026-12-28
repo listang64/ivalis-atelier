@@ -89,14 +89,89 @@ function expandBranch(node,parent,kids,placed,size,byId,corridors,linked){
  corridors.push([parent,node]);
  return best;
 }
-function arrange(group,adj,byId,childrenCount,edges){
+// Exact intersection check for the straight-line drawing. A shared
+// endpoint is allowed, but overlapping rays and any other contact are not.
+const orient=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+const closeToZero=n=>Math.abs(n)<1e-5;
+const onSegment=(a,b,c)=>closeToZero(orient(a,b,c))&&c.x>=Math.min(a.x,b.x)-1e-5&&c.x<=Math.max(a.x,b.x)+1e-5&&c.y>=Math.min(a.y,b.y)-1e-5&&c.y<=Math.max(a.y,b.y)+1e-5;
+export function straightEdgesCross(a,b,c,d){
+ const shared=[a,b].find(p=>p===c||p===d||p.idea?.id!==undefined&&(p.idea.id===c.idea?.id||p.idea.id===d.idea?.id));
+ if(shared){const same=p=>p===shared||p.idea?.id!==undefined&&p.idea.id===shared.idea?.id,u=same(a)?b:a,v=same(c)?d:c;return closeToZero(orient(shared,u,v))&&((u.x-shared.x)*(v.x-shared.x)+(u.y-shared.y)*(v.y-shared.y))>0;}
+ const o1=orient(a,b,c),o2=orient(a,b,d),o3=orient(c,d,a),o4=orient(c,d,b);
+ return ((o1>0&&o2<0||o1<0&&o2>0)&&(o3>0&&o4<0||o3<0&&o4>0))||onSegment(a,b,c)||onSegment(a,b,d)||onSegment(c,d,a)||onSegment(c,d,b);
+}
+function planar(local,tree){
+ const pos=new Map(local.map(p=>[p.idea.id,p])),wires=[];for(const [id,kids] of tree)for(const kid of kids){const a=pos.get(id),b=pos.get(kid);if(!a||!b)return false;if(local.some(p=>p!==a&&p!==b&&crosses(a,b,p)))return false;if(wires.some(([c,d])=>straightEdgesCross(a,b,c,d)))return false;wires.push([a,b]);}
+ return true;
+}
+// Dense constellations are built bottom-up. Each child and ALL its descendants
+// occupy a private angular sector seen from the parent, including an incoming
+// corridor. The padded bounding disk lies wholly inside that sector. Sectors
+// never overlap, so straight spokes cannot cross or pass through other cards.
+// The inner/outer ring still follows votes for ordinary siblings; a full
+// subbranch may slide farther out along its own straight spoke.
+const cardHalo=Math.hypot(tileWidth/2,tileHeight/2)+gap;
+function sectorLayout(hub,tree,byId){
+ const pack=(id,root)=>{
+  const idea=byId.get(id),centre={idea,x:0,y:0,angle:0},kids=[...tree.get(id)].sort((a,b)=>rated(byId.get(a),byId.get(b)));
+  const halo=idea.space_extra===true?protectedRadius:cardHalo;
+  if(!kids.length)return {nodes:[centre],radius:halo,breadth:halo};
+  const items=kids.map(k=>({id:k,pack:pack(k,false),ring:0}));
+  let cursor=0;for(const [ring,n] of ringCounts(items.length,true).entries()){for(const it of items.slice(cursor,cursor+n))it.ring=ring;cursor+=n;}
+  // Reserve a little asymmetric space on the incoming side of every
+  // non-root hub so the parent wire can enter without hitting a satellite.
+  const sweep=root?TAU:TAU-Math.PI/3,mid=root?-Math.PI/2+.24:0;
+  // Alternate larger families around the hub. Give them more angular
+  // width than a leaf without starving other siblings of their own sectors.
+  const ordered=[...items].sort((a,b)=>b.pack.breadth-a.pack.breadth||rated(byId.get(a.id),byId.get(b.id)));
+  const slots=[];for(let i=0;i<ordered.length;i++){if(i%2)slots.unshift(ordered[i]);else slots.push(ordered[i]);}
+  const total=slots.reduce((s,it)=>s+Math.sqrt(it.pack.breadth/cardHalo),0);
+  let angle=mid-sweep/2;
+  for(const it of slots){const span=sweep*Math.sqrt(it.pack.breadth/cardHalo)/total;it.angle=angle+span/2;angle+=span;
+   // Reserve every padded card in the whole branch, not an oversized
+   // circular envelope. In the branch's local coordinates the distance
+   // to the nearest sector boundary is (r+x)sin(half)-|y|cos(half).
+   // This keeps long outward-growing branches compact even at depth.
+   const half=Math.min(Math.PI/2,span/2),sn=Math.sin(half),cs=Math.cos(half);
+   it.minimum=Math.max(...it.pack.nodes.map((p,j)=>{
+     const h=extra(p)?protectedRadius:cardHalo;
+     const sector=(h+Math.abs(p.y)*cs)/sn-p.x;
+     const clearance=(idea.space_extra&&j>0?protectedRadius:cardHalo)+h-p.x;
+     return Math.max(sector,clearance);
+   }));
+  }
+  const rings=[];for(const it of items){const leaf=it.pack.nodes.length===1;let r=rings[it.ring]??0;if(leaf)r=Math.max(r,it.minimum,idea.space_extra?510:255);rings[it.ring]=r;}
+  for(let n=0;n<rings.length;n++)rings[n]=Math.max(rings[n]??0,n?rings[n-1]+cardHalo*1.65:idea.space_extra?510:255);
+  const outer=rings.at(-1),nodes=[centre];
+  for(const it of slots){
+   const branched=it.pack.nodes.length>1;
+   let r=Math.max(rings[it.ring],it.minimum,idea.space_extra?510:0);
+   if(branched)r=Math.max(r,outer+Math.min(260,it.pack.breadth*.45));
+   const x=Math.cos(it.angle)*r,y=Math.sin(it.angle)*r,co=Math.cos(it.angle),si=Math.sin(it.angle);
+   for(const p of it.pack.nodes)nodes.push({idea:p.idea,x:x+p.x*co-p.y*si,y:y+p.x*si+p.y*co,angle:p.angle+it.angle});
+  }
+  return {nodes,radius:Math.max(halo,...nodes.map(p=>Math.hypot(p.x,p.y)+(extra(p)?protectedRadius:cardHalo))),breadth:Math.max(halo,...nodes.map(p=>Math.abs(p.y)+(extra(p)?protectedRadius:cardHalo)))};
+ };
+ return pack(hub,true).nodes;
+}
+function orientForViewport(local,aspect){
+ if(!Number.isFinite(aspect)||aspect<=0||local.length<2)return local;
+ let best=local,score=-Infinity;
+ for(let k=0;k<12;k++){const a=k*Math.PI/12,co=Math.cos(a),si=Math.sin(a),rot=local.map(p=>({...p,x:p.x*co-p.y*si,y:p.x*si+p.y*co,angle:p.angle+a}));
+   const w=Math.max(...rot.map(p=>Math.abs(p.x)+(extra(p)?protectedRadius:tileWidth/2))),h=Math.max(...rot.map(p=>Math.abs(p.y)+(extra(p)?protectedRadius:tileHeight/2)));
+   const fit=Math.min(aspect/(2*w+2*pad),1/(2*h+2*pad));if(fit>score+1e-10){best=rot;score=fit;}
+ }
+ return best;
+}
+function arrange(group,adj,byId,childrenCount,edges,aspect){
  const {hub,tree,queue}=hierarchy(group,adj,byId,childrenCount,edges);
  const linked=(a,b)=>adj.get(a.idea.id).includes(b.idea.id);
  const size=new Map();for(const id of [...queue].reverse())size.set(id,1+tree.get(id).reduce((s,c)=>s+size.get(c),0));
- const local=[{idea:byId.get(hub),x:0,y:0,angle:0}],corridors=[],parents=new Map(),placedById=new Map([[hub,local[0]]]);
+ const isTree=edges.filter(e=>tree.has(e.from)&&tree.has(e.to)).length===group.length-1, dense=isTree&&[...tree].some(([id,kids])=>kids.length>=(id===hub?6:5)&&kids.some(k=>tree.get(k).length));
+ let local=[{idea:byId.get(hub),x:0,y:0,angle:0}];const corridors=[],parents=new Map(),placedById=new Map([[hub,local[0]]]);
  for(const [id,kids] of tree)for(const kid of kids)parents.set(kid,id);
  const addNodes=nodes=>{local.push(...nodes);for(const n of nodes)placedById.set(n.idea.id,n);};
- for(let j=0;j<local.length;j++){
+ if(!dense)for(let j=0;j<local.length;j++){
    const p=local[j],kids=tree.get(p.idea.id).sort((a,b)=>rated(byId.get(a),byId.get(b)));if(!kids.length)continue;
    let offset=0,lastRadius=0,ring=0,full=j===0;
    // Small branches stay on their original compact ring. A branch with
@@ -107,16 +182,17 @@ function arrange(group,adj,byId,childrenCount,edges){
    }
    for(const count of ringCounts(kids.length,full).slice(ring)){const batch=kids.slice(offset,offset+count);const result=placeRing(p,batch,local,size,byId,{full,ring,lastRadius,corridors,linked});addNodes(result.nodes);offset+=count;lastRadius=result.radius;ring++;}
  }
+ if(isTree&&(dense||!planar(local,tree)))local=orientForViewport(sectorLayout(hub,tree,byId),aspect);
  // Symmetric bounds about the hub: each group occupies a centred visual area.
  const halfW=Math.max(...local.map(p=>Math.abs(p.x)+(extra(p)?protectedRadius-tileWidth/2:0)))+tileWidth/2,halfH=Math.max(...local.map(p=>Math.abs(p.y)+(extra(p)?protectedRadius-tileHeight/2:0)))+tileHeight/2;
  return {local,w:halfW*2,h:halfH*2,halfW,halfH,hub};
 }
-export function layoutLore(ideas,relations=[]){
+export function layoutLore(ideas,relations=[],{aspect}={}){
  const sorted=[...ideas].sort(stable),byId=new Map(sorted.map(i=>[i.id,i])),edges=new Map(),adj=new Map(sorted.map(i=>[i.id,[]])),childrenCount=new Map();
  function add(from,to){const a=byId.get(from),b=byId.get(to);if(!sameSpace(a,b)||from===to||edges.has(pair(from,to)))return;edges.set(pair(from,to),{from,to});adj.get(from).push(to);adj.get(to).push(from);childrenCount.set(from,(childrenCount.get(from)??0)+1);}
  for(const i of sorted)add(i.parent_id,i.id);for(const l of [...relations].sort((a,b)=>pair(a.from,a.to).localeCompare(pair(b.from,b.to))))add(l.from,l.to);
  const seen=new Set(),groups=[];
- for(const i of sorted){if(seen.has(i.id))continue;const group=[i.id];seen.add(i.id);for(let j=0;j<group.length;j++)for(const id of adj.get(group[j])){if(seen.has(id))continue;seen.add(id);group.push(id);}groups.push(arrange(group,adj,byId,childrenCount,[...edges.values()]));}
+ for(const i of sorted){if(seen.has(i.id))continue;const group=[i.id];seen.add(i.id);for(let j=0;j<group.length;j++)for(const id of adj.get(group[j])){if(seen.has(id))continue;seen.add(id);group.push(id);}groups.push(arrange(group,adj,byId,childrenCount,[...edges.values()],aspect));}
  // Pack the largest groups first, centre each row and align the groups by their
  // hubs rather than collecting every independent card on the far left.
  groups.sort((a,b)=>Number(byId.get(b.hub).category==='world'&&byId.get(b.hub).title?.trim().toUpperCase()==='IVALIS')-Number(byId.get(a.hub).category==='world'&&byId.get(a.hub).title?.trim().toUpperCase()==='IVALIS')||b.local.length-a.local.length||stable(byId.get(a.hub),byId.get(b.hub)));
@@ -130,18 +206,11 @@ export function layoutLore(ideas,relations=[]){
  const positions=new Map(boxes.map(b=>[b.idea.id,b]));const links=[...edges.values()].map(({from,to})=>({from:positions.get(from),to:positions.get(to)}));
  return {boxes,links,width,height};
 }
-// Keep outer-ring spokes legible: if a straight connection crosses another
-// vignette, route it around the nearest free corner(s) instead of under it.
-export function wirePath(from,to,boxes=[]){
- const center=b=>({x:b.x+tileWidth/2,y:b.y+tileHeight/2}),a=center(from),b=center(to),obstacles=boxes.filter(x=>x.idea.id!==from.idea.id&&x.idea.id!==to.idea.id).map(center);
- const distance=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y),clear=(p,q)=>!obstacles.some(o=>crosses(p,q,o));
- let points=[a,b];if(!clear(a,b)){
-   const hits=obstacles.filter(o=>crosses(a,b,o)).slice(0,8),corners=hits.flatMap(o=>[-1,1].flatMap(sx=>[-1,1].map(sy=>({x:o.x+sx*(tileWidth/2+17),y:o.y+sy*(tileHeight/2+17)}))));let best=Infinity;
-   const consider=path=>{let d=0;for(let i=1;i<path.length;i++){if(!clear(path[i-1],path[i]))return;d+=distance(path[i-1],path[i]);}if(d<best){best=d;points=path;}};
-   for(const c of corners)consider([a,c,b]);if(best===Infinity)for(const c of corners)for(const d of corners)if(c!==d)consider([a,c,d,b]);
- }
+// Always draw a single straight segment between the visible tile boundaries.
+// Placement, not a bent wire, is responsible for making room.
+export function wirePath(from,to){
+ const center=b=>({x:b.x+tileWidth/2,y:b.y+tileHeight/2}),a=center(from),b=center(to);
  const port=(p,q,kind)=>{const dx=q.x-p.x,dy=q.y-p.y,{w,h,shape}=loreTileDimensions(kind);const t=shape==='circle'?w/2/Math.hypot(dx,dy):shape==='diamond'?1/(Math.abs(dx)/(w/2)+Math.abs(dy)/(h/2)):Math.min(w/2/Math.abs(dx),h/2/Math.abs(dy));return {x:p.x+dx*t,y:p.y+dy*t};};
- points[0]=port(a,points[1],from.idea.category);points[points.length-1]=port(b,points.at(-2),to.idea.category);let path=`M${points[0].x} ${points[0].y}`;
- for(let i=1;i<points.length-1;i++){const p=points[i],prev=points[i-1],next=points[i+1],r=Math.min(9,distance(p,prev)/3,distance(p,next)/3);const before={x:p.x+(prev.x-p.x)*r/distance(p,prev),y:p.y+(prev.y-p.y)*r/distance(p,prev)},after={x:p.x+(next.x-p.x)*r/distance(p,next),y:p.y+(next.y-p.y)*r/distance(p,next)};path+=` L${before.x} ${before.y} Q${p.x} ${p.y} ${after.x} ${after.y}`;}
- return path+` L${points.at(-1).x} ${points.at(-1).y}`;
+ const p=port(a,b,from.idea.category),q=port(b,a,to.idea.category);
+ return `M${p.x} ${p.y} L${q.x} ${q.y}`;
 }
