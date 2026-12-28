@@ -1,30 +1,79 @@
-// Deterministic constellation layout, preserving original parent links and all
-// newer cross-links. Components are packed together without overlapping tiles.
+// Balanced constellation layout. A connected component gets one central hub;
+// the neighbours form regular, score-ranked rings and subbranches spread outward.
 export const tileWidth=224,tileHeight=128;
-const pad=38,gap=36,TAU=2*Math.PI;
-const order=(a,b)=>b.average-a.average||b.vote_count-a.vote_count||a.created_at-b.created_at||a.id.localeCompare(b.id);
+const pad=42,gap=38,TAU=Math.PI*2,clusterGap=100;
+const stable=(a,b)=>a.created_at-b.created_at||a.id.localeCompare(b.id);
+const rated=(a,b)=>b.average-a.average||b.vote_count-a.vote_count||stable(a,b);
 const pair=(a,b)=>[a,b].sort().join('_');
-export function layoutLore(ideas,relations=[]){
- const sorted=[...ideas].sort(order),byId=new Map(sorted.map(i=>[i.id,i])),edges=new Map(),adj=new Map(sorted.map(i=>[i.id,[]])),incoming=new Set();
- function add(from,to){const a=byId.get(from),b=byId.get(to);if(!a||!b||from===to||a.category!==b.category||a.state!==b.state||edges.has(pair(from,to)))return;edges.set(pair(from,to),{from,to});adj.get(from).push(to);adj.get(to).push(from);incoming.add(to);}
- for(const i of sorted)add(i.parent_id,i.id);for(const l of [...relations].sort((a,b)=>pair(a.from,a.to).localeCompare(pair(b.from,b.to))))add(l.from,l.to);
- for(const v of adj.values())v.sort((a,b)=>order(byId.get(a),byId.get(b)));
- // Choose original parents first, followed by any unvisited cyclic groups.
- const rootOrder=[...sorted.filter(i=>!incoming.has(i.id)),...sorted.filter(i=>incoming.has(i.id))],seen=new Set(),boxes=[];let rowX=pad,rowY=pad,rowHeight=0,maxX=0,maxY=0;
- function free(x,y,placed){return placed.every(b=>Math.abs(x-b.x)>=tileWidth+gap||Math.abs(y-b.y)>=tileHeight+gap);}
- for(const root of rootOrder){if(seen.has(root.id))continue;const local=[{idea:root,x:0,y:0,angle:-Math.PI/2,root:true}];seen.add(root.id);
-   for(let j=0;j<local.length;j++){const p=local[j],kids=adj.get(p.idea.id).filter(k=>!seen.has(k));const n=kids.length;if(!n)continue;const sweep=p.root?TAU:Math.PI*1.35,mid=p.root?-Math.PI/2+.24:p.angle;const initial=Math.max(300,(tileWidth+gap)*n/sweep);
-     for(let k=0;k<n;k++){const id=kids[k];if(seen.has(id))continue;seen.add(id);const theta=p.root?mid+k*TAU/n:mid+(n===1?0:(k/(n-1)-.5)*sweep);let x,y,a,r=initial;
-       // First available slot near the parent; test several directions before increasing distance.
-       search:for(;;r+=105){for(const offset of [0,.16,-.16,.33,-.33,.55,-.55,.8,-.8]){a=theta+offset;x=p.x+Math.cos(a)*r;y=p.y+Math.sin(a)*r;if(free(x,y,local))break search;}}
-       local.push({idea:byId.get(id),x,y,angle:a});
-     }
+const sameSpace=(a,b)=>a&&b&&a.category===b.category&&a.state===b.state;
+const separated=(a,b)=>Math.abs(a.x-b.x)>=tileWidth+gap||Math.abs(a.y-b.y)>=tileHeight+gap;
+const point=(p,angle,r)=>({x:p.x+Math.cos(angle)*r,y:p.y+Math.sin(angle)*r,angle});
+// Keep dense hubs readable: balance each available ring instead of filling the
+// first ring completely and leaving an isolated last satellite on the next.
+function ringCounts(n,full){const first=full?10:5,step=full?6:3;if(n<=first)return[n];const caps=[];let total=0;for(let i=0;total<n;i++){const c=first+i*step;caps.push(c);total+=c;}let left=n,remaining=total;return caps.map(c=>{const amount=Math.min(left,Math.max(1,Math.round(left*c/remaining)));left-=amount;remaining-=c;return amount;});}
+// Liang-Barsky segment/rectangle collision, to favour unobstructed spokes.
+function crosses(a,b,rect){const dx=b.x-a.x,dy=b.y-a.y;let lo=0,hi=1;for(const [p,q] of [[-dx,a.x-(rect.x-tileWidth/2-5)],[dx,(rect.x+tileWidth/2+5)-a.x],[-dy,a.y-(rect.y-tileHeight/2-5)],[dy,(rect.y+tileHeight/2+5)-a.y]]){if(!p){if(q<0)return false;continue;}const t=q/p;if(p<0)lo=Math.max(lo,t);else hi=Math.min(hi,t);if(lo>hi)return false;}return lo<.999&&hi>.001;}
+function centrality(id,adj){const d=new Map([[id,0]]),q=[id];let sum=0;for(let i=0;i<q.length;i++){const n=q[i],dist=d.get(n);sum+=dist;for(const next of adj.get(n)){if(!d.has(next)){d.set(next,dist+1);q.push(next);}}}return sum;}
+function hubFor(group,adj,byId,childrenCount){const max=Math.max(...group.map(id=>adj.get(id).length)),candidates=group.filter(id=>adj.get(id).length===max);const sums=new Map(candidates.map(id=>[id,centrality(id,adj)]));return candidates.sort((a,b)=>sums.get(a)-sums.get(b)||(childrenCount.get(b)??0)-(childrenCount.get(a)??0)||stable(byId.get(a),byId.get(b)))[0];}
+// Put the heavier subbranches opposite one another to keep the visual mass balanced.
+function assignSlots(ids,angles,size,byId){const todo=[...ids].sort((a,b)=>size.get(b)-size.get(a)||rated(byId.get(a),byId.get(b))),spots=angles.map((a,i)=>({a,i})),out=[];let x=0,y=0;for(const id of todo){const w=Math.sqrt(size.get(id));spots.sort((a,b)=>Math.hypot(x+w*Math.cos(a.a),y+w*Math.sin(a.a))-Math.hypot(x+w*Math.cos(b.a),y+w*Math.sin(b.a))||a.i-b.i);const {a,i}=spots.shift();out.push({id,angle:a,i});x+=w*Math.cos(a);y+=w*Math.sin(a);}return out.sort((a,b)=>a.i-b.i);}
+function placeRing(parent,ids,placed,size,byId,{full,ring,lastRadius}){
+ const n=ids.length,sweep=full?TAU:Math.PI*1.35,mid=full?-Math.PI/2+.24:parent.angle;
+ const baseRadius=Math.max(full?255:230,lastRadius?lastRadius+Math.hypot(tileWidth+gap,tileHeight+gap)*.84:0);
+ const startAngles=offset=>Array.from({length:n},(_,i)=>full?mid+offset+TAU*i/n:mid+offset+(n===1?0:(i/(n-1)-.5)*sweep));
+ let best;
+ // Every candidate ring is accepted as a unit: even spacing and distance,
+ // never pushing just one sibling far out of alignment.
+ for(let radius=baseRadius;;radius+=28){let chosen=null;const offsets=full?Array.from({length:12},(_,i)=>(i+(ring%2?.5:0))*TAU/n/12):[0,.13,-.13,.27,-.27,.45,-.45,.65,-.65];
+   for(const offset of offsets){const angles=startAngles(offset),pts=angles.map(a=>point(parent,a,radius));if(pts.some((p,i)=>!placed.every(b=>separated(p,b))||pts.slice(0,i).some(b=>!separated(p,b))))continue;
+     const obstruction=pts.reduce((sum,p)=>sum+placed.filter(b=>b!==parent&&crosses(parent,p,b)).length,0);
+     const dx=pts.reduce((s,p)=>s+p.x-parent.x,0)/n,dy=pts.reduce((s,p)=>s+p.y-parent.y,0)/n;
+     const score=obstruction*200+(full?Math.hypot(dx,dy)*.1:Math.abs(offset)*20)+Math.abs(offset)*.01;
+     if(!chosen||score<chosen.score)chosen={angles,radius,score,obstruction};
    }
-   const minX=Math.min(...local.map(b=>b.x)),minY=Math.min(...local.map(b=>b.y)),w=Math.max(...local.map(b=>b.x))-minX+tileWidth,h=Math.max(...local.map(b=>b.y))-minY+tileHeight;
-   if(rowX>pad&&rowX+w>1320){rowX=pad;rowY+=rowHeight+100;rowHeight=0;}
-   for(const b of local)boxes.push({idea:b.idea,x:b.x-minX+rowX,y:b.y-minY+rowY});maxX=Math.max(maxX,rowX+w);maxY=Math.max(maxY,rowY+h);rowX+=w+88;rowHeight=Math.max(rowHeight,h);
+   if(chosen&&(!best||chosen.score+radius-baseRadius<best.score+best.radius-baseRadius))best=chosen;
+   if(best&&(best.obstruction===0||radius>=best.radius+112))break;
  }
- const positions=new Map(boxes.map(b=>[b.idea.id,b]));const links=[...edges.values()].map(({from,to})=>({from:positions.get(from),to:positions.get(to)}));
- return {boxes,links,width:Math.max(320,maxX+pad),height:Math.max(250,maxY+pad)};
+ return {radius:best.radius,nodes:assignSlots(ids,best.angles,size,byId).map(({id,angle})=>({idea:byId.get(id),...point(parent,angle,best.radius)}))};
 }
-export function wirePath(from,to){const ax=from.x+tileWidth/2,ay=from.y+tileHeight/2,bx=to.x+tileWidth/2,by=to.y+tileHeight/2,dx=bx-ax,dy=by-ay;const t=Math.min(tileWidth/2/Math.abs(dx),tileHeight/2/Math.abs(dy));const x1=ax+dx*t,y1=ay+dy*t,x2=bx-dx*t,y2=by-dy*t;return `M${x1} ${y1} L${x2} ${y2}`;}
+function arrange(group,adj,byId,childrenCount){
+ const hub=hubFor(group,adj,byId,childrenCount),tree=new Map(group.map(id=>[id,[]])),queue=[hub],seen=new Set(queue);
+ for(let i=0;i<queue.length;i++){const parent=queue[i];const next=[...adj.get(parent)].sort((a,b)=>Number(byId.get(b).parent_id===parent)-Number(byId.get(a).parent_id===parent)||stable(byId.get(a),byId.get(b)));for(const id of next){if(seen.has(id))continue;seen.add(id);queue.push(id);tree.get(parent).push(id);}}
+ const size=new Map();for(const id of [...queue].reverse())size.set(id,1+tree.get(id).reduce((s,c)=>s+size.get(c),0));
+ const local=[{idea:byId.get(hub),x:0,y:0,angle:0}];
+ for(let j=0;j<local.length;j++){const p=local[j],kids=tree.get(p.idea.id).sort((a,b)=>rated(byId.get(a),byId.get(b)));if(!kids.length)continue;let offset=0,lastRadius=0,ring=0;for(const count of ringCounts(kids.length,j===0)){const batch=kids.slice(offset,offset+count);const result=placeRing(p,batch,local,size,byId,{full:j===0,ring,lastRadius});local.push(...result.nodes);offset+=count;lastRadius=result.radius;ring++;}}
+ // Symmetric bounds about the hub: each group occupies a centred visual area.
+ const halfW=Math.max(...local.map(p=>Math.abs(p.x)))+tileWidth/2,halfH=Math.max(...local.map(p=>Math.abs(p.y)))+tileHeight/2;
+ return {local,w:halfW*2,h:halfH*2,halfW,halfH,hub};
+}
+export function layoutLore(ideas,relations=[]){
+ const sorted=[...ideas].sort(stable),byId=new Map(sorted.map(i=>[i.id,i])),edges=new Map(),adj=new Map(sorted.map(i=>[i.id,[]])),childrenCount=new Map();
+ function add(from,to){const a=byId.get(from),b=byId.get(to);if(!sameSpace(a,b)||from===to||edges.has(pair(from,to)))return;edges.set(pair(from,to),{from,to});adj.get(from).push(to);adj.get(to).push(from);childrenCount.set(from,(childrenCount.get(from)??0)+1);}
+ for(const i of sorted)add(i.parent_id,i.id);for(const l of [...relations].sort((a,b)=>pair(a.from,a.to).localeCompare(pair(b.from,b.to))))add(l.from,l.to);
+ const seen=new Set(),groups=[];
+ for(const i of sorted){if(seen.has(i.id))continue;const group=[i.id];seen.add(i.id);for(let j=0;j<group.length;j++)for(const id of adj.get(group[j])){if(seen.has(id))continue;seen.add(id);group.push(id);}groups.push(arrange(group,adj,byId,childrenCount));}
+ // Pack the largest groups first, centre each row and align the groups by their
+ // hubs rather than collecting every independent card on the far left.
+ groups.sort((a,b)=>b.local.length-a.local.length||stable(byId.get(a.hub),byId.get(b.hub)));
+ const target=Math.max(850,...groups.map(g=>g.w),Math.sqrt(groups.reduce((sum,g)=>sum+(g.w+clusterGap)*(g.h+clusterGap),0)*1.3));
+ const rows=[];for(const g of groups){let row=rows.at(-1);if(!row||row.w+clusterGap+g.w>target){row={groups:[],w:0,h:0};rows.push(row);}row.w+=(row.groups.length?clusterGap:0)+g.w;row.h=Math.max(row.h,g.h);row.groups.push(g);}
+ const width=Math.max(320,...rows.map(r=>r.w+2*pad)),boxes=[];let y=pad;
+ for(const row of rows){let x=(width-row.w)/2;for(const g of row.groups){for(const b of g.local)boxes.push({idea:b.idea,x:x+g.halfW+b.x-tileWidth/2,y:y+row.h/2+b.y-tileHeight/2});x+=g.w+clusterGap;}y+=row.h+clusterGap;}
+ const positions=new Map(boxes.map(b=>[b.idea.id,b]));const links=[...edges.values()].map(({from,to})=>({from:positions.get(from),to:positions.get(to)}));
+ return {boxes,links,width,height:Math.max(250,y-clusterGap+pad)};
+}
+// Keep outer-ring spokes legible: if a straight connection crosses another
+// vignette, route it around the nearest free corner(s) instead of under it.
+export function wirePath(from,to,boxes=[]){
+ const center=b=>({x:b.x+tileWidth/2,y:b.y+tileHeight/2}),a=center(from),b=center(to),obstacles=boxes.filter(x=>x.idea.id!==from.idea.id&&x.idea.id!==to.idea.id).map(center);
+ const distance=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y),clear=(p,q)=>!obstacles.some(o=>crosses(p,q,o));
+ let points=[a,b];if(!clear(a,b)){
+   const hits=obstacles.filter(o=>crosses(a,b,o)).slice(0,8),corners=hits.flatMap(o=>[-1,1].flatMap(sx=>[-1,1].map(sy=>({x:o.x+sx*(tileWidth/2+17),y:o.y+sy*(tileHeight/2+17)}))));let best=Infinity;
+   const consider=path=>{let d=0;for(let i=1;i<path.length;i++){if(!clear(path[i-1],path[i]))return;d+=distance(path[i-1],path[i]);}if(d<best){best=d;points=path;}};
+   for(const c of corners)consider([a,c,b]);if(best===Infinity)for(const c of corners)for(const d of corners)if(c!==d)consider([a,c,d,b]);
+ }
+ const port=(p,q)=>{const dx=q.x-p.x,dy=q.y-p.y,t=Math.min(tileWidth/2/Math.abs(dx),tileHeight/2/Math.abs(dy));return {x:p.x+dx*t,y:p.y+dy*t};};
+ points[0]=port(a,points[1]);points[points.length-1]=port(b,points.at(-2));let path=`M${points[0].x} ${points[0].y}`;
+ for(let i=1;i<points.length-1;i++){const p=points[i],prev=points[i-1],next=points[i+1],r=Math.min(9,distance(p,prev)/3,distance(p,next)/3);const before={x:p.x+(prev.x-p.x)*r/distance(p,prev),y:p.y+(prev.y-p.y)*r/distance(p,prev)},after={x:p.x+(next.x-p.x)*r/distance(p,next),y:p.y+(next.y-p.y)*r/distance(p,next)};path+=` L${before.x} ${before.y} Q${p.x} ${p.y} ${after.x} ${after.y}`;}
+ return path+` L${points.at(-1).x} ${points.at(-1).y}`;
+}
