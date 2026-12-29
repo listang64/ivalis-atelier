@@ -8,8 +8,8 @@ const scoreLabel=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
 // moving the map or synchronising all branches on refresh.
 export function loreFlowTiming(from,to){
  let hash=2166136261;for(const c of String(from)+'>'+String(to))hash=Math.imul(hash^c.charCodeAt(0),16777619)>>>0;
- const duration=1.75+(hash%140)/100;
- return {duration:duration.toFixed(2)+'s',begin:(-duration*((hash>>>10)%1000)/1000).toFixed(2)+'s'};
+ const duration=(1.75+(hash%140)/100)/3;
+ return {duration:duration.toFixed(3)+'s',begin:(-duration*((hash>>>10)%1000)/1000).toFixed(3)+'s'};
 }
 // Canvas animation uses ordinary 2D strokes (including on Safari/WebKit).
 // The bright head moves past the destination so its tail naturally disappears.
@@ -242,7 +242,7 @@ function mountLore(){
   function tick(now){
    if(!surface.isConnected||canvas!==surface)return;
    requestAnimationFrame(tick);
-   if(!visible()||now-last<28)return;last=now;
+   if(!visible()||now-last<14)return;last=now;
    const w=surface.clientWidth,h=surface.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1);if(!w||!h)return;
    if(w!==previousW||h!==previousH||dpr!==previousDpr){layer.width=Math.ceil(w*dpr);layer.height=Math.ceil(h*dpr);previousW=w;previousH=h;previousDpr=dpr;}
    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.lineCap='round';
