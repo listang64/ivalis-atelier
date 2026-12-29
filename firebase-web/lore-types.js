@@ -28,6 +28,12 @@ export function loreBranch(ideas,id){
  const out=[root],seen=new Set([id]);for(let at=0;at<out.length;at++)for(const child of children.get(out[at].id)??[]){if(seen.has(child.id))continue;seen.add(child.id);out.push(child);}
  return out;
 }
+// Breadcrumbs follow the same effective parent tree as the current map.
+export function loreAncestry(ideas,id){
+ const byId=new Map(ideas.map(i=>[i.id,i])),root=byId.get(id),seen=new Set(),path=[];
+ for(let i=root;i&&i.state===root.state&&sameLoreGroup(i.category,root.category)&&!seen.has(i.id);i=byId.get(i.parent_id)){seen.add(i.id);path.unshift(i);}
+ return path;
+}
 export function loreBranchSnapshot(branch){return branch.map(i=>({id:i.id,rev:i.edit_rev,parent_id:i.parent_id??null})).sort((a,b)=>a.id.localeCompare(b.id));}
 export function parentCandidates(idea,ideas,layout){
  const byId=new Map(ideas.map(i=>[i.id,i])),pos=new Map((layout?.boxes??[]).map(b=>[b.idea.id,b])),a=pos.get(idea.id);

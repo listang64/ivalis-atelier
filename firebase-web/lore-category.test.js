@@ -215,3 +215,13 @@ test('wire currents use fast staggered stable timing and respect reduced motion'
  const js=readFileSync(new URL('./lore-map.js',import.meta.url),'utf8');assert.match(js,/createLinearGradient/);assert.match(js,/Math.hypot\(wire.ex-wire.x,wire.ey-wire.y\)/);assert.match(js,/lineWidth=13.8\*view.s/);assert.match(js,/lineWidth=4.8\*view.s/);assert.match(js,/prefers-reduced-motion/);assert.doesNotMatch(js,/flowPulse|animateMotion|animateTransform/);
  const {loreCurrentSegment}=await import('./lore-map.js');const a=loreCurrentSegment(1000,.2),b=loreCurrentSegment(1000,.5);assert.ok(a&&b&&b.start>a.start&&b.end>a.end);assert.equal(loreCurrentSegment(1000,.9),null);assert.ok(Math.abs(b.end-b.start-45)<.00001);for(const length of [80,160,320,640,1280]){const segment=loreCurrentSegment(length,.4);assert.ok(Math.abs(segment.head-segment.tail-45)<.00001);assert.ok(Math.abs(segment.end-segment.start-45)<.00001);}const short=loreCurrentSegment(12,.4);assert.ok(short&&short.end<=12&&short.start>=0);
 });
+
+test('focus branches exclude every ancestor and unrelated idea; breadcrumbs include all ancestors',async()=>{
+ const {loreBranch,loreAncestry}=await import('./lore-types.js'),base={category:'world',state:'active'};
+ const ideas=[{...base,id:'root'},{...base,id:'north',parent_id:'root'},{...base,id:'capital',parent_id:'north'},{...base,id:'monster',category:'monsters',parent_id:'capital'},{...base,id:'person',category:'characters',parent_id:'monster'},{...base,id:'south',parent_id:'root'},{...base,id:'independent'},{...base,id:'archived',state:'archived',parent_id:'capital'}];
+ assert.deepEqual(loreBranch(ideas,'capital').map(i=>i.id),['capital','monster','person']);
+ assert.deepEqual(loreAncestry(ideas,'capital').map(i=>i.id),['root','north','capital']);
+ assert.deepEqual(loreAncestry(ideas,'independent').map(i=>i.id),['independent']);
+ assert.deepEqual(loreBranch(ideas,'person').map(i=>i.id),['person']);
+ const css=readFileSync(new URL('./lore-map.css',import.meta.url),'utf8');assert.match(css,/lore-map-visibility\.lore-map-hidden\{opacity:0!important;visibility:hidden;pointer-events:none!important;transition:opacity \.24s/);assert.match(css,/lore-fullscreen \.lore-map-navigation \.lore-type-filters\{display:flex/);
+});
