@@ -205,9 +205,9 @@ test('tight parent tiles only extend links enough to keep the cards apart',()=>{
  const before=layoutLore(ideas,[],{scaleParents:false}),after=layoutLore(ideas),distance=g=>Math.hypot(g.links[0].to.x-g.links[0].from.x,g.links[0].to.y-g.links[0].from.y);
  assert.ok(distance(after)>=distance(before));assert.ok(distance(after)-distance(before)<100);assertPlanarForest(after);
 });
-test('wire glimmers use staggered stable timing and respect reduced motion',async()=>{
+test('wire currents use fast staggered stable timing and respect reduced motion',async()=>{
  const {loreFlowTiming}=await import('./lore-map.js'),timings=Array.from({length:12},(_,i)=>loreFlowTiming('root','child'+i));
  assert.ok(new Set(timings.map(t=>t.duration)).size>5);assert.ok(new Set(timings.map(t=>t.begin)).size>5);assert.deepEqual(loreFlowTiming('root','child3'),timings[3]);
- for(const t of timings){assert.ok(parseFloat(t.duration)>=6&&parseFloat(t.duration)<13);assert.ok(parseFloat(t.begin)<=0);}
- const css=readFileSync(new URL('./lore-map.css',import.meta.url),'utf8');assert.match(css,/prefers-reduced-motion:reduce[^}]*\.lore-wire-pulse\{display:none!important/);
+ for(const t of timings){assert.ok(parseFloat(t.duration)>=2.1&&parseFloat(t.duration)<3.8);assert.ok(parseFloat(t.begin)<=0);}
+ const css=readFileSync(new URL('./lore-map.css',import.meta.url),'utf8');assert.match(css,/prefers-reduced-motion:reduce[^}]*\.lore-wire-current\{display:none!important/);assert.match(css,/lore-current-halo/);const js=readFileSync(new URL('./lore-map.js',import.meta.url),'utf8');assert.match(js,/linearGradient/);assert.match(js,/gradientTransform/);assert.doesNotMatch(js,/flowPulse|animateMotion/);
 });
