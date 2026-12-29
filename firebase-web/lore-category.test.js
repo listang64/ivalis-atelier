@@ -8,18 +8,18 @@ test('three visible lore maps and preserved creation types',()=>{
  for(const [key,label] of loreSections)assert.ok(html.includes('<option value="'+key+'">'+label+'</option>'));
 });
 
-import {layoutLore,tileWidth,tileHeight,wirePath,straightEdgesCross} from './lore-layout.js';
-test('automatic forest layout has no overlapping tiles and places linked ideas below parents',()=>{const ideas=Array.from({length:80},(_,i)=>({id:String(i),category:'monsters',state:'active',average:i%5+1,vote_count:1,created_at:i,...(i%4?{parent_id:String(Math.floor((i-1)/3))}:{})}));const g=layoutLore(ideas);assert.equal(g.boxes.length,ideas.length);assert.equal(g.links.length,60);for(const l of g.links)assert.notEqual(l.from.idea.id,l.to.idea.id);for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth||Math.abs(a.y-b.y)>=tileHeight);}assert.deepEqual(layoutLore([...ideas].reverse()),g);});
+import {layoutLore,tileWidth,tileHeight,wirePath,straightEdgesCross,loreParentScale} from './lore-layout.js';
+test('automatic forest layout has no overlapping tiles and places linked ideas below parents',()=>{const ideas=Array.from({length:80},(_,i)=>({id:String(i),category:'monsters',state:'active',average:i%5+1,vote_count:1,created_at:i,...(i%4?{parent_id:String(Math.floor((i-1)/3))}:{})}));const g=layoutLore(ideas);assert.equal(g.boxes.length,ideas.length);assert.equal(g.links.length,60);for(const l of g.links)assert.notEqual(l.from.idea.id,l.to.idea.id);for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth*(a.scale+b.scale)/2||Math.abs(a.y-b.y)>=tileHeight*(a.scale+b.scale)/2);}assert.deepEqual(layoutLore([...ideas].reverse()),g);});
 test('missing or archived parent and malformed cycles retain all ideas',()=>{const base={category:'monsters',state:'active',average:3,vote_count:1,created_at:0};const ideas=[{...base,id:'a',parent_id:'b'},{...base,id:'b',parent_id:'a'},{...base,id:'c',parent_id:'missing'},{...base,id:'d',parent_id:'d'}];const g=layoutLore(ideas);assert.equal(g.boxes.length,4);assert.equal(g.links.length,1);});
 
-test('linked groups form a constellation around the parent and preserve cross links',()=>{const base={category:'monsters',state:'active',average:4,vote_count:1,created_at:0};const ideas=[{...base,id:'a'},{...base,id:'b',parent_id:'a'},{...base,id:'c',parent_id:'a'},{...base,id:'d',parent_id:'a'},{...base,id:'e',parent_id:'a'},{...base,id:'f'}];const links=[{from:'a',to:'f'},{from:'b',to:'c'}];const g=layoutLore(ideas,links),root=g.boxes.find(b=>b.idea.id==='a');assert.equal(g.links.length,6);assert.ok(g.boxes.some(b=>b.x<root.x));assert.ok(g.boxes.some(b=>b.x>root.x));assert.ok(g.boxes.some(b=>b.y<root.y));assert.ok(g.boxes.some(b=>b.y>root.y));for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth||Math.abs(a.y-b.y)>=tileHeight);}assert.deepEqual(layoutLore([...ideas].reverse(),[...links].reverse()),g);});
+test('linked groups form a constellation around the parent and preserve cross links',()=>{const base={category:'monsters',state:'active',average:4,vote_count:1,created_at:0};const ideas=[{...base,id:'a'},{...base,id:'b',parent_id:'a'},{...base,id:'c',parent_id:'a'},{...base,id:'d',parent_id:'a'},{...base,id:'e',parent_id:'a'},{...base,id:'f'}];const links=[{from:'a',to:'f'},{from:'b',to:'c'}];const g=layoutLore(ideas,links),root=g.boxes.find(b=>b.idea.id==='a');assert.equal(g.links.length,6);assert.ok(g.boxes.some(b=>b.x<root.x));assert.ok(g.boxes.some(b=>b.x>root.x));assert.ok(g.boxes.some(b=>b.y<root.y));assert.ok(g.boxes.some(b=>b.y>root.y));for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth*(a.scale+b.scale)/2||Math.abs(a.y-b.y)>=tileHeight*(a.scale+b.scale)/2);}assert.deepEqual(layoutLore([...ideas].reverse(),[...links].reverse()),g);});
 
 test('dominant idea is centred even if a peripheral idea was proposed first',()=>{
  const base={category:'monsters',state:'active',average:3,vote_count:1};const ideas=[{...base,id:'old',created_at:0},{...base,id:'hub',created_at:1},{...base,id:'b',created_at:2},{...base,id:'c',created_at:3},{...base,id:'d',created_at:4}];
  const related=[{from:'old',to:'hub'},{from:'hub',to:'b'},{from:'hub',to:'c'},{from:'hub',to:'d'}];const g=layoutLore(ideas,related);const h=g.boxes.find(b=>b.idea.id==='hub');assert.equal(g.boxes[0].idea.id,'hub');assert.ok(Math.abs(h.x+tileWidth/2-g.width/2)<.01);assert.ok(Math.abs(h.y+tileHeight/2-g.height/2)<.01);const distances=g.boxes.filter(b=>b!==h).map(b=>Math.hypot(b.x-h.x,b.y-h.y));assert.ok(Math.max(...distances)-Math.min(...distances)<.001);assert.equal(g.boxes.filter(b=>b.x<h.x).length,2);assert.equal(g.boxes.filter(b=>b.x>h.x).length,2);
 });
 test('large constellations use score-ranked inner and outer rings; no overlaps or edge losses',()=>{
- const base={category:'monsters',state:'active',vote_count:1};const hub={...base,id:'hub',created_at:0,average:3};const ideas=[hub,...Array.from({length:24},(_,i)=>({...base,id:'n'+i,created_at:i+1,average:(24-i)/5,parent_id:'hub'}))];const g=layoutLore(ideas);const h=g.boxes.find(b=>b.idea.id==='hub');const peers=g.boxes.filter(b=>b!==h).sort((a,b)=>b.idea.average-a.idea.average);const ring=peers.map(b=>Math.round(Math.hypot(b.x-h.x,b.y-h.y)));assert.ok(new Set(ring).size>1);for(let i=1;i<ring.length;i++)assert.ok(ring[i]>=ring[i-1]);assert.equal(g.links.length,24);assert.equal(g.boxes.length,25);for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth||Math.abs(a.y-b.y)>=tileHeight);}assert.deepEqual(layoutLore([...ideas].reverse()),g);
+ const base={category:'monsters',state:'active',vote_count:1};const hub={...base,id:'hub',created_at:0,average:3};const ideas=[hub,...Array.from({length:24},(_,i)=>({...base,id:'n'+i,created_at:i+1,average:(24-i)/5,parent_id:'hub'}))];const g=layoutLore(ideas);const h=g.boxes.find(b=>b.idea.id==='hub');const peers=g.boxes.filter(b=>b!==h).sort((a,b)=>b.idea.average-a.idea.average);const ring=peers.map(b=>Math.round(Math.hypot(b.x-h.x,b.y-h.y)));assert.ok(new Set(ring).size>1);for(let i=1;i<ring.length;i++)assert.ok(ring[i]>=ring[i-1]);assert.equal(g.links.length,24);assert.equal(g.boxes.length,25);for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth*(a.scale+b.scale)/2||Math.abs(a.y-b.y)>=tileHeight*(a.scale+b.scale)/2);}assert.deepEqual(layoutLore([...ideas].reverse()),g);
 });
 
 test('wires always remain straight even when the layout is being evaluated',()=>{const a={idea:{id:'a'},x:0,y:0},b={idea:{id:'b'},x:800,y:0},c={idea:{id:'c'},x:400,y:0};assert.ok(!wirePath(a,b,[a,b]).includes('Q'));assert.ok(!wirePath(a,b,[a,b,c]).includes('Q'));});
@@ -29,15 +29,15 @@ test('mixed world types are connected in one stable layout without data migratio
 test('extra space doubles the local linked distance and restores the original arrangement',()=>{const base={category:'world',state:'active',average:4,vote_count:1,created_at:1};const a={...base,id:'a'},b={...base,id:'b',parent_id:'a',created_at:2};const normal=layoutLore([a,b]),expanded=layoutLore([{...a,space_extra:true},b]);const dist=g=>Math.hypot(g.boxes[0].x-g.boxes[1].x,g.boxes[0].y-g.boxes[1].y);assert.ok(dist(expanded)>=dist(normal)*1.95);assert.equal(expanded.links.length,1);const restored=layoutLore([{...a,space_extra:false},b]);assert.deepEqual(restored.boxes.map(p=>[p.x,p.y]),normal.boxes.map(p=>[p.x,p.y]));});
 
 test('original parent remains central even when a subregion has more children; direct children stay close',()=>{
- const base={category:'world',state:'active',vote_count:1,average:4};const ideas=[{...base,id:'ivalis',created_at:1},{...base,id:'terres',created_at:2,parent_id:'ivalis',average:5},{...base,id:'desert',created_at:3,parent_id:'ivalis'},{...base,id:'vallee',created_at:4,parent_id:'ivalis'},{...base,id:'capital',created_at:5,parent_id:'terres'},{...base,id:'lac',created_at:6,parent_id:'terres'},{...base,id:'loup',created_at:7,parent_id:'terres',category:'monsters'}];const g=layoutLore(ideas);assert.equal(g.boxes[0].idea.id,'ivalis');const boxes=new Map(g.boxes.map(b=>[b.idea.id,b])),distance=(a,b)=>Math.hypot(boxes.get(a).x-boxes.get(b).x,boxes.get(a).y-boxes.get(b).y);const direct=['terres','desert','vallee'].map(id=>distance(id,'ivalis'));assert.ok(Math.max(...direct)-Math.min(...direct)<.001);assert.ok(Math.max(...direct)<350);for(const id of ['capital','lac','loup'])assert.ok(distance(id,'terres')<400);assert.equal(g.links.length,6);for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth||Math.abs(a.y-b.y)>=tileHeight);}});
+ const base={category:'world',state:'active',vote_count:1,average:4};const ideas=[{...base,id:'ivalis',created_at:1},{...base,id:'terres',created_at:2,parent_id:'ivalis',average:5},{...base,id:'desert',created_at:3,parent_id:'ivalis'},{...base,id:'vallee',created_at:4,parent_id:'ivalis'},{...base,id:'capital',created_at:5,parent_id:'terres'},{...base,id:'lac',created_at:6,parent_id:'terres'},{...base,id:'loup',created_at:7,parent_id:'terres',category:'monsters'}];const g=layoutLore(ideas);assert.equal(g.boxes[0].idea.id,'ivalis');const boxes=new Map(g.boxes.map(b=>[b.idea.id,b])),distance=(a,b)=>Math.hypot(boxes.get(a).x-boxes.get(b).x,boxes.get(a).y-boxes.get(b).y);const direct=['terres','desert','vallee'].map(id=>distance(id,'ivalis'));assert.ok(Math.max(...direct)-Math.min(...direct)<.001);assert.ok(Math.max(...direct)<350+tileWidth/2*(boxes.get("ivalis").scale+boxes.get("terres").scale-2));for(const id of ['capital','lac','loup'])assert.ok(distance(id,'terres')<400+tileWidth/2*(boxes.get('terres').scale-1));assert.equal(g.links.length,6);for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth*(a.scale+b.scale)/2||Math.abs(a.y-b.y)>=tileHeight*(a.scale+b.scale)/2);}});
 
 test('a named world nucleus stays central and four mixed children use a compact balanced arc',()=>{
  const base={category:'world',state:'active',vote_count:1,average:4};
  const ideas=[{...base,id:'a',title:'IVALIS',created_at:1},{...base,id:'b',created_at:2,parent_id:'a',average:5},{...base,id:'c',created_at:3,parent_id:'a'},{...base,id:'d',created_at:4,parent_id:'a'},{...base,id:'e',created_at:5,parent_id:'b'},{...base,id:'f',created_at:6,parent_id:'b',average:3},{...base,id:'g',created_at:7,parent_id:'b',category:'monsters',average:5},{...base,id:'h',created_at:8,parent_id:'b',category:'characters',average:3}];
  const g=layoutLore(ideas);const b=new Map(g.boxes.map(x=>[x.idea.id,x]));const dist=(a,c)=>Math.hypot(b.get(a).x-b.get(c).x,b.get(a).y-b.get(c).y);
  assert.equal(g.boxes[0].idea.id,'a');
- for(const ids of [['a','b','c','d'],['b','e','f','g','h']]){const ds=ids.slice(1).map(id=>dist(ids[0],id));assert.ok(Math.max(...ds)<350,ds.join(','));assert.ok(Math.max(...ds)-Math.min(...ds)<.001);}
- assert.ok(g.width<1200);assert.ok(g.height<1500);
+ for(const ids of [['a','b','c','d'],['b','e','f','g','h']]){const ds=ids.slice(1).map(id=>dist(ids[0],id));assert.ok(Math.max(...ds)<350+tileWidth/2*(b.get(ids[0]).scale+Math.max(...ids.slice(1).map(id=>b.get(id).scale))-2),ds.join(','));assert.ok(Math.max(...ds)-Math.min(...ds)<.001);}
+ assert.ok(g.width<1500,g.width);assert.ok(g.height<1800,g.height);
  assert.ok(Math.abs(b.get('a').x+tileWidth/2-g.width/2)<.01);assert.ok(Math.abs(b.get('a').y+tileHeight/2-g.height/2)<.01);
  const unrelated={...base,id:'independent',created_at:9};const expanded=layoutLore([...ideas,unrelated]);assert.equal(expanded.links.length,g.links.length);const core=expanded.boxes.find(x=>x.idea.id==='a');assert.ok(Math.abs(core.x+tileWidth/2-expanded.width/2)<.01);assert.ok(Math.abs(core.y+tileHeight/2-expanded.height/2)<.01);
 });
@@ -54,9 +54,9 @@ test('growing branch extends on a straight axis and gives six satellites one com
    const ideas=[...baseIdeas,...Array.from({length:6},(_,i)=>({...base,id:'test'+i,created_at:9+i,parent_id:'e',average:1}))].map(i=>({...i,space_extra:spaced&&i.id==='b'}));
    const g=layoutLore(ideas),pos=new Map(g.boxes.map(b=>[b.idea.id,b])),dist=(a,b)=>Math.hypot(pos.get(a).x-pos.get(b).x,pos.get(a).y-pos.get(b).y);
    const childDistances=Array.from({length:6},(_,i)=>dist('e','test'+i));
-   assert.ok(dist('b','e')>dist('b','h')+100);assert.ok(Math.max(...childDistances)<400);assert.ok(Math.max(...childDistances)-Math.min(...childDistances)<.001);
+   assert.ok(dist('b','e')>dist('b','h')+100);assert.ok(Math.max(...childDistances)<400+tileWidth/2*(pos.get('e').scale-1)+20,childDistances.join(','));assert.ok(Math.max(...childDistances)-Math.min(...childDistances)<.001);
    const path=(a,b)=>wirePath(pos.get(a),pos.get(b),g.boxes);assert.ok(!path('b','e').includes('Q'));for(let i=0;i<6;i++)assert.ok(!path('e','test'+i).includes('Q'));
-   for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth||Math.abs(a.y-b.y)>=tileHeight);}
+   for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth*(a.scale+b.scale)/2||Math.abs(a.y-b.y)>=tileHeight*(a.scale+b.scale)/2);}
    assert.deepEqual(layoutLore([...ideas].reverse()),g);
  }
 });
@@ -91,14 +91,14 @@ test('the red pulse is gated by this viewer’s active pending vote, not the ave
 // Independent checks on every rendered line, including contact with a
 // third tile's conservative rectangle. A line may share its own endpoint.
 function assertPlanarForest(g){
- const center=b=>({idea:b.idea,x:b.x+tileWidth/2,y:b.y+tileHeight/2});
+ const center=b=>({idea:b.idea,scale:b.scale,x:b.x+tileWidth/2,y:b.y+tileHeight/2});
  const points=new Map(g.boxes.map(b=>[b.idea.id,center(b)]));
  const wires=g.links.map(l=>[points.get(l.from.idea.id),points.get(l.to.idea.id)]);
  for(let i=0;i<wires.length;i++){const [a,b]=wires[i];for(let j=i+1;j<wires.length;j++)assert.ok(!straightEdgesCross(a,b,...wires[j]),'Crossing '+a.idea.id+'–'+b.idea.id);
-  for(const p of points.values()){if(p===a||p===b)continue;const corners=[{x:p.x-tileWidth/2,y:p.y-tileHeight/2},{x:p.x+tileWidth/2,y:p.y-tileHeight/2},{x:p.x+tileWidth/2,y:p.y+tileHeight/2},{x:p.x-tileWidth/2,y:p.y+tileHeight/2}];for(let j=0;j<4;j++)assert.ok(!straightEdgesCross(a,b,corners[j],corners[(j+1)%4]),'Wire through '+p.idea.id);}
+  for(const p of points.values()){if(p===a||p===b)continue;const corners=[{x:p.x-tileWidth*p.scale/2,y:p.y-tileHeight*p.scale/2},{x:p.x+tileWidth*p.scale/2,y:p.y-tileHeight*p.scale/2},{x:p.x+tileWidth*p.scale/2,y:p.y+tileHeight*p.scale/2},{x:p.x-tileWidth*p.scale/2,y:p.y+tileHeight*p.scale/2}];for(let j=0;j<4;j++)assert.ok(!straightEdgesCross(a,b,corners[j],corners[(j+1)%4]),'Wire through '+p.idea.id);}
   assert.match(wirePath(g.links[i].from,g.links[i].to),/^M[-.\de+]+ [-.\de+]+ L[-.\de+]+ [-.\de+]+$/);
  }
- for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth||Math.abs(a.y-b.y)>=tileHeight,'overlap');}
+ for(let i=0;i<g.boxes.length;i++)for(let j=i+1;j<g.boxes.length;j++){const a=g.boxes[i],b=g.boxes[j];assert.ok(Math.abs(a.x-b.x)>=tileWidth*(a.scale+b.scale)/2||Math.abs(a.y-b.y)>=tileHeight*(a.scale+b.scale)/2,'overlap');}
 }
 test('second ring reserves the regional family’s own sector, every straight wire remains clear',()=>{
  const b={category:'world',state:'active',average:3,vote_count:1};
@@ -160,7 +160,7 @@ test('independent groups have a visible clearance without stretching their own l
  const main=[{...base,id:'root',title:'IVALIS',created_at:1},...Array.from({length:11},(_,i)=>({...base,id:'region'+i,parent_id:'root',created_at:2+i})),...Array.from({length:4},(_,i)=>({...base,id:'site'+i,parent_id:'region0',created_at:13+i,category:i===0?'monsters':'world'}))];
  const separate=[{...base,id:'past',title:'Un passé',created_at:20},{...base,id:'person',category:'characters',parent_id:'past',created_at:21}];
  const single=[{...base,id:'independent',created_at:22}];
- const sets=[main,separate,single],bounds=boxes=>({left:Math.min(...boxes.map(b=>b.x)),right:Math.max(...boxes.map(b=>b.x+tileWidth)),top:Math.min(...boxes.map(b=>b.y)),bottom:Math.max(...boxes.map(b=>b.y+tileHeight))});
+ const sets=[main,separate,single],bounds=boxes=>({left:Math.min(...boxes.map(b=>b.x+tileWidth*(1-b.scale)/2)),right:Math.max(...boxes.map(b=>b.x+tileWidth*(1+b.scale)/2)),top:Math.min(...boxes.map(b=>b.y+tileHeight*(1-b.scale)/2)),bottom:Math.max(...boxes.map(b=>b.y+tileHeight*(1+b.scale)/2))});
  for(const aspect of [1.5,.65,2.1]){
   const layout=layoutLore(sets.flat(),[],{aspect}),pos=new Map(layout.boxes.map(b=>[b.idea.id,b]));
   const rectangles=sets.map(s=>bounds(s.map(i=>pos.get(i.id))));
@@ -176,4 +176,18 @@ test('independent groups have a visible clearance without stretching their own l
   assert.ok(Math.abs(pos.get('root').y+tileHeight/2-layout.height/2)<.01);
   for(let i=0;i<layout.links.length;i++)for(let j=i+1;j<layout.links.length;j++){const a=layout.links[i],b=layout.links[j];assert.equal(straightEdgesCross(a.from,a.to,b.from,b.to),false);}
  }
+});
+
+test('direct child counts enlarge the root and intermediate parents, capped at three times, with straight clear wires',()=>{
+ const base={category:'world',state:'active',average:3,vote_count:1};
+ const ideas=[{...base,id:'root',title:'IVALIS',created_at:0},...Array.from({length:11},(_,i)=>({...base,id:'region'+i,parent_id:'root',created_at:i+1})),...Array.from({length:4},(_,i)=>({...base,id:'site'+i,parent_id:'region0',created_at:i+12,category:i===0?'monsters':i===1?'characters':'world'})),{...base,id:'clans',parent_id:'site2',created_at:16},...Array.from({length:3},(_,i)=>({...base,id:'clan'+i,parent_id:'clans',created_at:i+17})),{...base,id:'independent',created_at:20}];
+ for(const aspect of [.6,1.33,2]){
+  const g=layoutLore(ideas,[],{aspect}),pos=new Map(g.boxes.map(b=>[b.idea.id,b]));
+  assert.equal(pos.get('root').scale,3);assert.equal(pos.get('region0').scale,loreParentScale(4));assert.equal(pos.get('clans').scale,loreParentScale(3));assert.equal(pos.get('clan0').scale,1);assert.equal(pos.get('independent').scale,1);assert.equal(loreParentScale(100),3);
+  assertPlanarForest(g);
+  for(const b of g.boxes){const x=b.x+tileWidth/2,y=b.y+tileHeight/2;assert.ok(x-tileWidth*b.scale/2>=0&&x+tileWidth*b.scale/2<=g.width&&y-tileHeight*b.scale/2>=0&&y+tileHeight*b.scale/2<=g.height);}
+  assert.deepEqual(layoutLore([...ideas].reverse(),[],{aspect}),g);
+ }
+ const from={idea:{category:'world'},x:0,y:0,scale:3},to={idea:{category:'world'},x:1000,y:0,scale:1};
+ assert.equal(wirePath(from,to),'M448 90 L1000 90');
 });
