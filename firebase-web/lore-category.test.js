@@ -236,3 +236,14 @@ test('character hexagon wires meet the six straight sides at the correct ports',
   assert.ok(Math.abs((x-tileWidth/2)*dy-(y-tileHeight/2)*dx)<1e-7);
  }
 });
+
+import {matchesLoreSearch} from './lore-map.js';
+test('lore text search matches title or full details, ignoring case and accents',()=>{
+ const idea={title:'Terres givrées',details:'Un loup argenté.\nL’ancienne forêt.'};
+ assert.equal(matchesLoreSearch(idea,'GIVREES'),true);
+ assert.equal(matchesLoreSearch(idea,'loup argente'),true);
+ assert.equal(matchesLoreSearch(idea,"l'ancienne foret"),true);
+ assert.equal(matchesLoreSearch(idea,'volcan'),false);
+ assert.equal(matchesLoreSearch(idea,'[.*]'),false);
+ assert.equal(matchesLoreSearch(idea,'   '),true);
+});

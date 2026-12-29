@@ -276,3 +276,24 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
   object-position:50% 20%;transform:translateY(24%);pointer-events:none;
 }
 .lore-creature-art-frame>.lore-tile-art:not([src]){display:none}
+
+/* Compact, labelled pictograms and a disposable text-search chip. */
+.lore-compact-filters{display:flex;align-items:center;gap:6px;min-width:0}
+.lore-compact-filters .lore-icon-filter{display:grid;place-items:center;flex:none;width:42px;height:42px;min-height:42px;padding:8px;border-radius:12px}
+.lore-compact-filters .lore-filter-icon{display:block;width:23px;height:23px;margin:0;border:0;border-radius:0;transform:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.lore-compact-filters [data-lore-filter="monsters"].active{color:#e5b58c}
+.lore-compact-filters [data-lore-filter="characters"].active{color:#d6c3ff}
+.lore-compact-filters .lore-search-open{opacity:1;color:#e4d8ff}
+.lore-compact-filters .lore-search-chip{display:flex;align-items:center;gap:5px;flex:0 1 auto;min-width:0;max-width:230px;min-height:40px;padding:7px 9px;border-radius:12px;white-space:nowrap;overflow:hidden}
+.lore-search-chip-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lore-search-chip-count{flex:none;font-variant-numeric:tabular-nums;font-size:.73rem;color:#c5b6ec}
+.lore-search-chip-close{flex:none;font-size:1.08rem;line-height:1;color:#ebe4ff}
+#loreSearchDialog{width:min(92vw,460px);padding:18px;border-radius:18px}
+#loreSearchDialog h2{font-size:1.2rem}
+#loreSearchDialog input{font-size:16px}
+#loreSearchDialog .actions button{min-height:44px}
+@media(max-width:600px){
+ #loreTree.lore-fullscreen .lore-compact-filters{justify-content:flex-start;gap:5px}
+ #loreTree.lore-fullscreen .lore-compact-filters .lore-icon-filter{width:39px;height:39px;min-height:39px;padding:7px}
+ #loreTree.lore-fullscreen .lore-compact-filters .lore-search-chip{flex:0 1 auto;max-width:calc(100% - 180px);min-height:39px;padding:.4rem .42rem}
+}
