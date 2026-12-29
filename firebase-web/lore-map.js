@@ -1,7 +1,7 @@
 import {loreImagePrompt} from './lore-prompt.js';
 import {reviewRuns} from './lore-review.js';
 import {layoutLore,tileWidth,tileHeight,wirePath} from './lore-layout.js';
-import {worldTypes,loreGroup,sameLoreGroup,loreTypeLabel,loreTileDimensions,parentCandidates,isLoreNucleus} from './lore-types.js';
+import {worldTypes,loreGroup,sameLoreGroup,loreTypeLabel,loreTileDimensions,parentCandidates,isLoreNucleus,loreBranch,loreBranchSnapshot} from './lore-types.js';
 export const loreSections=[['world','Monde','◎'],['scenarios','Scénarios','✧'],['other','Autre','○']];
 const scoreLabel=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
 // Stable scattered timings give each wire a quiet, independent pulse without
@@ -136,6 +136,26 @@ function mountLore(){
  detail.addEventListener('close',()=>{if(settingsDialog.open)settingsDialog.close();});
  settingsDialog.addEventListener('close',()=>{if(settingsDialog.open)return;settingsBody.replaceChildren();if(detail.open)$('loreDetailSettings').focus({preventScroll:true});});
  function settingsSection(label,...nodes){const section=el('section',null,'lore-settings-section');section.append(el('h3',label),...nodes);return section;}
+ const archiveDialog=el('dialog',null,'lore-idea-settings lore-archive-confirm'),archiveHeader=el('header'),archiveTitle=el('h2'),archiveBody=el('div',null,'lore-settings-body');
+ archiveDialog.id='loreArchiveConfirm';archiveTitle.id='loreArchiveTitle';archiveDialog.setAttribute('aria-labelledby',archiveTitle.id);archiveHeader.append(archiveTitle,button('×',()=>archiveDialog.close(),'lore-detail-icon'));archiveDialog.append(archiveHeader,archiveBody);document.body.append(archiveDialog);
+ detail.addEventListener('close',()=>{if(archiveDialog.open)archiveDialog.close();});
+ function confirmArchive(i){
+  if(sending||archiveDialog.open)return;const restore=i.state==='archived',action=restore?'restore':'archive',verb=restore?'Restaurer':'Archiver',branch=loreBranch(currentIdeas(),i.id),count=branch.length-1,direct=branch.filter(x=>x.parent_id===i.id).length,expected=loreBranchSnapshot(branch);
+  if(!branch.length)return;
+  archiveTitle.textContent=verb+' l’idée ?';
+  const text=el('p',count?'« '+i.title+' » contient '+count+' idée'+(count===1?' liée':'s liées')+' dans sa descendance.':'Confirmer : '+verb.toLowerCase()+' « '+i.title+' » ?');
+  const choose=(label,scope,description,cls)=>{const container=el('div',null,'lore-archive-option');const b=button(label,()=>{archiveDialog.close();settingsDialog.close();void changeArchive(i,action,scope,expected);},cls);container.append(b);if(description)container.append(el('small',description,'lore-byline'));return container;};
+  const items=[text];
+  if(count){items.push(choose(verb+' cette idée seule','single',restore?'Les descendants restent archivés ; leurs liens sont conservés pour une restauration ultérieure.':direct+' lien'+(direct===1?' direct sera coupé.':'s directs seront coupés.')+' Les descendants restent actifs.'));items.push(choose(verb+' avec tous les enfants ('+(count+1)+')','branch','L’idée et tous ses descendants, liens internes conservés.','primary'));}
+  else items.push(choose(verb+' l’idée','single',null,'primary'));
+  items.push(button('Annuler',()=>archiveDialog.close(),'lore-archive-cancel'));archiveBody.replaceChildren(...items);archiveDialog.showModal();
+ }
+ async function changeArchive(i,action,scope,expected){
+  if(sending)return;busy(true);message('');$('loreDetailStatus').textContent='';
+  try{const r=await api('/'+i.id,'PATCH',{action,scope,expected,rev:i.edit_rev});detail.close();if(action==='restore'){archived=false;category=loreGroup(i.category);if(worldTypes.includes(i.category))enabledTypes.add(i.category);canvas=null;focusNext=i.id;}
+   await refresh(true);const count=r.count??1;message(count===1?(action==='archive'?'Idée archivée.':'Idée restaurée dans le Lore.'):(count+' idées '+(action==='archive'?'archivées.':'restaurées dans le Lore.')));}
+  catch(e){await refresh(true);message(e.message||'Impossible de modifier les archives.',true);$('loreDetailStatus').textContent=e.message||'Impossible de modifier les archives.';}finally{busy(false);}
+ }
  function openSettings(i){
   if(sending||!detail.open||settingsDialog.open)return;
   const sections=[];
@@ -154,7 +174,7 @@ function mountLore(){
    if(i.image_cleanup)mediaNodes.push(el('small','Ancienne image en attente de suppression sur Cloudinary.','lore-byline'),button('Réessayer le nettoyage',()=>{settingsDialog.close();void retryImageCleanup(i);},'lore-image-settings'));
    sections.push(settingsSection('Image',...mediaNodes));
   }else if(i.image_cleanup)sections.push(settingsSection('Image',el('small','Ancienne image en attente de suppression sur Cloudinary.','lore-byline'),button('Réessayer le nettoyage',()=>{settingsDialog.close();void retryImageCleanup(i);},'lore-image-settings')));
-  const actions=el('div',null,'lore-settings-buttons');actions.append(button(i.state==='archived'?'Restaurer':'Archiver',()=>{settingsDialog.close();void mutate(i,i.state==='archived'?'restore':'archive');}),button('Supprimer l’idée',()=>{if(!sending&&window.confirm('Supprimer « '+i.title+' » ? Les autres idées resteront disponibles.')){settingsDialog.close();void mutate(i,'delete');}},'danger-subtle'));
+  const actions=el('div',null,'lore-settings-buttons');actions.append(button(i.state==='archived'?'Restaurer':'Archiver',()=>{settingsDialog.close();confirmArchive(i);}),button('Supprimer l’idée',()=>{if(!sending&&window.confirm('Supprimer « '+i.title+' » ? Les autres idées resteront disponibles.')){settingsDialog.close();void mutate(i,'delete');}},'danger-subtle'));
   sections.push(settingsSection('Gestion de l’idée',actions));settingsBody.replaceChildren(...sections);settingsDialog.showModal();
  }
  async function retryImageCleanup(i){if(sending)return;busy(true);$('loreDetailStatus').textContent='Nettoyage Cloudinary…';try{const result=await (await imageRequest(i.id+'?cleanup=1',{method:'POST'})).json();await refresh(true);$('loreDetailStatus').textContent=result.cloudDeleted?'Ancien fichier supprimé.':'Cloudinary n’a pas encore confirmé la suppression. Réessaie plus tard.';}catch(e){$('loreDetailStatus').textContent=e.message;}finally{busy(false);}}
@@ -296,7 +316,7 @@ function mountLore(){
   if(active){const group=el('div',null,'lore-vote-buttons');group.setAttribute('role','group');group.setAttribute('aria-label','Ta note');for(let rating=1;rating<=5;rating++){const b=button(String(rating),()=>mutate(i,'vote',rating));b.dataset.vote=String(rating);b.setAttribute('aria-pressed',String(i.own_rating===rating));b.setAttribute('aria-label',rating+' sur 5');group.append(b);}voteNodes.push(group);}
   vote.replaceChildren(...voteNodes);
   const daily=[];if(active){const linked=button('＋ Idée liée',()=>{detail.close();openForm(i);},'primary lore-link-create');linked.setAttribute('aria-label','Créer une idée liée');daily.push(linked);if(!i.image_asset)daily.push(button('＋ Image',()=>chooseImage(i),'lore-quick-image'));}
-  daily.push(button('Créer le prompt',()=>void copyLorePrompt(i),'lore-create-prompt'));actions.replaceChildren(...daily);
+  if(!active)daily.push(button('Restaurer l’idée',()=>confirmArchive(i),'primary lore-link-create'));daily.push(button('Créer le prompt',()=>void copyLorePrompt(i),'lore-create-prompt'));actions.replaceChildren(...daily);
  }
  async function toggleSpacing(i){if(sending)return;busy(true);$('loreDetailStatus').textContent='Enregistrement…';try{await api('/'+i.id,'PUT',{title:i.title,details:i.details,rev:i.edit_rev,space_extra:i.space_extra!==true});focusNext=i.id;await refresh(true);$('loreDetailStatus').textContent=retry.hidden?(i.space_extra?'Espacement normal rétabli.':'Espacement augmenté.'):status.textContent;}catch(e){await refresh(true);$('loreDetailStatus').textContent=e.message||'Impossible de modifier l’espacement.';}finally{busy(false);}}
  function openForm(parent=null,edit=null){if(!model||sending)return;form.reset();editing=edit;parentId=parent?.id??null;spaceOption.hidden=!edit;spaceButton.setAttribute('aria-pressed',String(edit?.space_extra===true));spaceButton.classList.toggle('active',edit?.space_extra===true);const cat=form.elements.category;const map=edit?loreGroup(edit.category):parent?loreGroup(parent.category):category;const kinds=['world','monsters','characters','scenarios','other'].filter(k=>!map||sameLoreGroup(k,map));cat.replaceChildren(...kinds.map(k=>{const opt=el('option',k==='world'?'Idée monde':k==='monsters'?'Monstre':k==='characters'?'Personnage':sectionLabel(k));opt.value=k;return opt;}));cat.closest('label').firstChild.textContent=map==='world'||!map?'Type d’idée':'Rubrique';cat.disabled=!!edit||!!map&&map!=='world';cat.closest('label').hidden=!!edit;cat.value=edit?.category??(map==='world'?'world':map)??'world';$('loreDialogTitle').textContent=edit?'Modifier l’idée':parent?'Créer une idée liée':'Proposer une idée';$('loreParent').hidden=!parent&&!edit;$('loreParent').textContent=edit?'Modifier le titre ou le texte réinitialise les votes. L’espacement ne change pas les notes.':parent?'Liée à : '+parent.title:'';$('loreFormError').hidden=true;$('loreAuthor').textContent='Proposée par '+(edit?.author??model.author);form.querySelector('.lore-rating').hidden=!!edit;for(const radio of form.querySelectorAll('[name="rating"]'))radio.disabled=!!edit;$('loreSubmit').textContent=edit?'Enregistrer la modification':'Ajouter l’idée';if(edit){form.elements.title.value=edit.title;form.elements.details.value=edit.details;}modal.showModal();form.elements.title.focus();}

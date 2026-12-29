@@ -21,6 +21,14 @@ export function loreParentMap(ideas,links=[]){
  }
  return parents;
 }
+// Follow only the effective single-parent tree of the current view.
+export function loreBranch(ideas,id){
+ const root=ideas.find(i=>i.id===id);if(!root||root.state==='deleted')return [];
+ const children=new Map();for(const i of ideas)if(i.state===root.state&&sameLoreGroup(i.category,root.category)&&i.parent_id){const kids=children.get(i.parent_id)??[];kids.push(i);children.set(i.parent_id,kids);}
+ const out=[root],seen=new Set([id]);for(let at=0;at<out.length;at++)for(const child of children.get(out[at].id)??[]){if(seen.has(child.id))continue;seen.add(child.id);out.push(child);}
+ return out;
+}
+export function loreBranchSnapshot(branch){return branch.map(i=>({id:i.id,rev:i.edit_rev,parent_id:i.parent_id??null})).sort((a,b)=>a.id.localeCompare(b.id));}
 export function parentCandidates(idea,ideas,layout){
  const byId=new Map(ideas.map(i=>[i.id,i])),pos=new Map((layout?.boxes??[]).map(b=>[b.idea.id,b])),a=pos.get(idea.id);
  const descendant=i=>{const seen=new Set();for(let x=i;x?.parent_id&&!seen.has(x.id);x=byId.get(x.parent_id)){seen.add(x.id);if(x.parent_id===idea.id)return true;}return false;};

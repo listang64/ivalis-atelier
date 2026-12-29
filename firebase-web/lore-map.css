@@ -184,3 +184,5 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 
 /* The screen-space light layer does not intercept gestures or card clicks. */
 .lore-flow-overlay{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+
+.lore-archive-confirm .lore-settings-body>p{margin:0;line-height:1.55}.lore-archive-option{display:grid;gap:6px;border:1px solid #3c374f;border-radius:12px;padding:10px}.lore-archive-option button,.lore-archive-cancel{min-height:44px;width:100%}.lore-archive-option small{line-height:1.45}

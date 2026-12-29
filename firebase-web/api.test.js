@@ -69,3 +69,20 @@ test('lore reviews accumulate per viewer, survive own edits and clear only on th
  assert.deepEqual(marked(await read(n),'title'),['royale']);assert.equal((await read(n)).vote_round,4);
  await get(n,path,'PATCH',{action:'vote',rating:3,vote_round:4});assert.equal((await read(n)).review,null);
 });
+
+test('explicit archive scopes keep only the chosen idea or transfer the complete recursive branch; restore returns the branch',async()=>{
+ const {loreBranch,loreBranchSnapshot}=await import('./lore-types.js');
+ const make=(title,parent_id,category='world')=>get(n,'/api/lore','POST',{title,category,details:'Conserver',rating:5,...(parent_id?{parent_id}:{})});
+ const ancestor=await make('Ancestor'),root=await make('Root',ancestor.id),child=await make('Child',root.id,'monsters'),grand=await make('Grandchild',child.id,'characters'),great=await make('Great-grandchild',grand.id),sibling=await make('Unrelated sibling',ancestor.id);
+ const read=async()=> (await get(n,'/api/lore')).ideas;
+ const plan=async(id,action,scope)=>{const branch=loreBranch(await read(),id);return {action,scope,rev:branch[0].edit_rev,expected:loreBranchSnapshot(branch)};};
+ let stale=await plan(root.id,'archive','branch');const other=await make('New descendant',grand.id);assert.equal((await call(n,'/api/lore/'+root.id,'PATCH',stale)).status,409);
+ let before=await read();assert.equal(before.find(i=>i.id===root.id).state,'active');
+ let res=await call(n,'/api/lore/'+root.id,'PATCH',await plan(root.id,'archive','branch'));assert.equal(res.status,200);assert.equal((await res.json()).count,5);
+ let rows=await read(),p=id=>rows.find(i=>i.id===id);for(const id of [root,child,grand,great,other])assert.equal(p(id.id).state,'archived');assert.equal(p(child.id).parent_id,root.id);assert.equal(p(grand.id).parent_id,child.id);assert.equal(p(great.id).parent_id,grand.id);assert.equal(p(ancestor.id).state,'active');assert.equal(p(sibling.id).state,'active');
+ res=await call(n,'/api/lore/'+root.id,'PATCH',await plan(root.id,'restore','branch'));assert.equal(res.status,200);assert.equal((await res.json()).count,5);rows=await read();
+ for(const id of [root,child,grand,great,other]){assert.equal(p(id.id).state,'active');assert.equal(p(id.id).average,5);assert.equal(p(id.id).details,'Conserver');}assert.equal(p(root.id).parent_id,ancestor.id);
+ res=await call(n,'/api/lore/'+root.id,'PATCH',await plan(root.id,'archive','single'));assert.equal(res.status,200);assert.deepEqual(await res.json(),{id:root.id,count:1,detached:1});
+ rows=await read();assert.equal(p(root.id).state,'archived');assert.equal(p(child.id).state,'active');assert.equal(p(child.id).parent_id,null);assert.equal(p(grand.id).parent_id,child.id);assert.equal(p(great.id).parent_id,grand.id);
+ res=await call(n,'/api/lore/'+root.id,'PATCH',await plan(root.id,'restore','single'));assert.equal(res.status,200);rows=await read();assert.equal(p(root.id).state,'active');assert.equal(p(child.id).parent_id,null);
+});

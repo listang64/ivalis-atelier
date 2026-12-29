@@ -1,5 +1,5 @@
 import {collectLoreReview,pendingLoreReview} from './lore-review.js';
-import {sameLoreGroup,loreParentMap,isLoreNucleus} from './lore-types.js';
+import {sameLoreGroup,loreParentMap,isLoreNucleus,loreBranch,loreBranchSnapshot} from './lore-types.js';
 import {payload,notePayload,promptPayload,parseSheet} from './validators.js';
 const uuid=()=>crypto.randomUUID();
 const bad=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
@@ -67,6 +67,23 @@ export function createAPI(store,{role,uid,release,now=()=>Date.now(),newId=uuid}
      tr.set('lore_ideas',id,{...idea,parent_id:target,edit_rev:idea.edit_rev+1});return json({id,changed:true});});
    }
    if(id&&method==='PATCH'&&input.action==='link'){const target=input.target_id;if(typeof target!=='string'||!allowedUUID.test(target)||target===id)bad('Choisis une autre idée.');const key=[id,target].sort().join('_');return tx(async tr=>{const a=await tr.get('lore_ideas',id),b=await tr.get('lore_ideas',target),old=await tr.get('lore_links',key);if(!a||!b||a.state!=='active'||b.state!=='active'||!sameLoreGroup(a.category,b.category))bad('Les deux idées doivent être actives dans la même carte.',409);if(old||a.parent_id===target||b.parent_id===id)return json({id:key,created:false});tr.set('lore_links',key,{from:id,to:target,created_at:t});return json({id:key,created:true},201);});}
+   if(id&&method==='PATCH'&&['archive','restore'].includes(input.action)&&input.scope!==undefined){
+    const {action,scope,expected}=input;if(!['single','branch'].includes(scope)||!Array.isArray(expected))bad('Choisis une portée et confirme la branche.');
+    const [all,legacy]=await Promise.all([list('lore_ideas'),list('lore_links')]),visible=all.filter(i=>i.state!=='deleted'),parents=loreParentMap(visible,legacy),projection=visible.map(i=>({...i,parent_id:parents.get(i.id)??null})),branch=loreBranch(projection,id);
+    const want=action==='archive'?'active':'archived',nextState=want==='active'?'archived':'active';
+    if(!branch.length||branch[0].state!==want||input.rev!==branch[0].edit_rev)conflict();
+    const snapshot=loreBranchSnapshot(branch);if(JSON.stringify(expected)!==JSON.stringify(snapshot))bad('La branche a changé. Rouvre l’idée pour confirmer les nouveaux éléments.',409);
+    const targets=scope==='branch'?branch:branch.slice(0,1),detached=scope==='single'&&action==='archive'?branch.filter(i=>i.parent_id===id):[];
+    if(targets.length+detached.length>450)bad('La branche est trop grande pour une seule opération.',409);
+    return tx(async tr=>{
+     // Read every affected document before writing. State changes and
+     // direct-child detaches commit together or not at all.
+     const rows=new Map();for(const i of branch){const row=await tr.get('lore_ideas',i.id);if(!row||row.state!==want||row.edit_rev!==i.edit_rev)conflict();rows.set(i.id,row);}
+     for(const i of targets){const row=rows.get(i.id);tr.set('lore_ideas',i.id,{...row,state:nextState,edit_rev:row.edit_rev+1});}
+     for(const i of detached){const row=rows.get(i.id);tr.set('lore_ideas',i.id,{...row,parent_id:null,edit_rev:row.edit_rev+1});}
+     return json({id,count:targets.length,detached:detached.length});
+    });
+   }
    if(id&&['PATCH','DELETE'].includes(method))return tx(async tr=>{const idea=await tr.get('lore_ideas',id);if(!idea||idea.state==='deleted')notFound();if(method==='DELETE'){tr.set('lore_ideas',id,{...idea,state:'deleted',edit_rev:idea.edit_rev+1});return json({id});}if(input.action==='vote'&&score(input.rating)){if(idea.state!=='active'||(input.vote_round??0)!==(idea.vote_round??0))conflict();const v=await tr.get('lore_votes',id+'_'+role);tr.set('lore_votes',id+'_'+role,{idea_id:id,voter_id:v?.voter_id??uid,voter_role:role,rating:input.rating,...(idea.vote_round?{vote_round:idea.vote_round}:{})});return json({id});}if(['archive','restore'].includes(input.action)){const want=input.action==='archive'?'active':'archived';if(idea.state!==want)conflict();tr.set('lore_ideas',id,{...idea,state:want==='active'?'archived':'active',edit_rev:idea.edit_rev+1});return json({id});}bad('Choisis une note entière ou une action.');});
   }
   const q=path.match(/^\/api\/questions(?:\/([^/]+))?$/);

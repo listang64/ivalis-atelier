@@ -58,3 +58,23 @@ test('review metadata persists while each member votes separately and outsiders 
  assert.ok((await read(a)).review);assert.equal((await read(c)).review,null);
  assert.equal((await call(a,path,'PATCH',{action:'vote',rating:4,vote_round:1})).status,200);assert.equal((await read(a)).review,null);
 });
+
+test('recursive archive and restoration use existing member-only rules, detach children atomically and preserve votes',async()=>{
+ const {loreBranch,loreBranchSnapshot}=await import('./lore-types.js');
+ const make=async(title,parent_id,category='world')=>{const r=await call(a,'/api/lore','POST',{title,category,details:'Test',rating:5,...(parent_id?{parent_id}:{})});assert.equal(r.status,201,await r.clone().text());return (await r.json()).id;};
+ const root=await make('Archive root'),child=await make('Archive child',root,'monsters'),grand=await make('Archive grandchild',child,'characters');
+ const plan=async(action,scope)=>{const model=await (await call(a,'/api/lore')).json(),branch=loreBranch(model.ideas,root);return {action,scope,rev:branch[0].edit_rev,expected:loreBranchSnapshot(branch)};};
+ let res=await call(c,'/api/lore/'+root,'PATCH',await plan('archive','branch'));assert.equal(res.status,200,await res.clone().text());assert.equal((await res.json()).count,3);
+ for(const id of [root,child,grand])assert.equal((await getDoc(doc(n,'lore_ideas',id))).data().state,'archived');
+ res=await call(a,'/api/lore/'+root,'PATCH',await plan('restore','branch'));assert.equal(res.status,200,await res.clone().text());for(const id of [root,child,grand])assert.equal((await getDoc(doc(n,'lore_ideas',id))).data().state,'active');
+ res=await call(c,'/api/lore/'+root,'PATCH',await plan('archive','single'));assert.equal(res.status,200,await res.clone().text());assert.equal((await getDoc(doc(n,'lore_ideas',root))).data().state,'archived');assert.equal((await getDoc(doc(n,'lore_ideas',child))).data().parent_id,null);assert.equal((await getDoc(doc(n,'lore_ideas',child))).data().state,'active');assert.equal((await getDoc(doc(n,'lore_ideas',grand))).data().parent_id,child);
+ assert.equal((await getDoc(doc(n,'lore_votes',grand+'_nico'))).data().rating,5);await assertFails(getDoc(doc(x,'lore_ideas',root)));
+});
+
+test('a large recursive archive moves 31 ideas in one authorised transaction',async()=>{
+ const {loreBranch,loreBranchSnapshot}=await import('./lore-types.js'),ids=Array.from({length:31},()=>crypto.randomUUID());
+ await env.withSecurityRulesDisabled(async context=>{const db=context.firestore();await Promise.all(ids.map((id,i)=>setDoc(doc(db,'lore_ideas',id),{id,category:'world',title:'Large branch '+i,details:'Test',author:'Nico',created_at:100+i,state:'active',edit_rev:1,...(i?{parent_id:ids[Math.floor((i-1)/3)]}:{})})));});
+ const action=async(action)=>{const model=await (await call(a,'/api/lore')).json(),branch=loreBranch(model.ideas,ids[0]);assert.equal(branch.length,31);return call(a,'/api/lore/'+ids[0],'PATCH',{action,scope:'branch',rev:branch[0].edit_rev,expected:loreBranchSnapshot(branch)});};
+ let r=await action('archive');assert.equal(r.status,200,await r.clone().text());assert.equal((await r.json()).count,31);
+ r=await action('restore');assert.equal(r.status,200,await r.clone().text());assert.equal((await r.json()).count,31);
+});
