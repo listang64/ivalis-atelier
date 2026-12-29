@@ -1,0 +1,22 @@
+
+/* The Firebase Atelier header is navigation-only, with an account disclosure. */
+.bar .bar-actions{position:relative;display:block;justify-self:end}
+#atelierSettings{position:relative}
+#settingsToggle{display:grid;place-items:center;list-style:none;cursor:pointer;width:44px;height:44px;border:1px solid var(--line);border-radius:13px;background:#171925;color:var(--fg)}
+#settingsToggle::-webkit-details-marker{display:none}
+#settingsToggle:hover,#atelierSettings[open] #settingsToggle{border-color:var(--accent);background:#29233e}
+#settingsToggle:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#settingsToggle svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+#settingsPanel{position:absolute;top:calc(100% + .55rem);right:0;width:min(254px,calc(100vw - 32px));padding:.7rem;display:grid;gap:.45rem;background:#171925;border:1px solid #49425e;border-radius:16px;box-shadow:0 12px 36px #0009;z-index:10}
+#settingsPanel .settings-account{padding:.35rem .45rem .7rem;border-bottom:1px solid var(--line);display:grid;gap:.3rem}
+#settingsPanel #accessIdentity{font-size:1rem;font-weight:700;color:var(--fg)}
+#settingsPanel #sync{display:block;font-size:.875rem;white-space:normal}
+#settingsPanel button{width:100%;text-align:left;min-height:44px;font-size:.9rem;padding:.6rem .7rem}
+#settingsPanel #museOpen .muse-full{display:inline}
+#settingsPanel #accessLogout{color:#fac3ce}
+.board-summary{display:flex;flex-direction:column;align-items:flex-end;gap:.65rem;flex-shrink:0}
+.board-summary #new{min-height:44px}
+@media(max-width:940px){.bar .brand{min-width:0}.bar .sections{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:570px){.board-summary{align-items:flex-start;width:100%}.board-summary #new{align-self:stretch}.board-summary .metrics{max-width:100%}}
+
+@media(max-width:940px){#settingsPanel{top:calc(100% + 3.25rem)}}
