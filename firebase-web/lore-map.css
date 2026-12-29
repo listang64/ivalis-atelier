@@ -212,8 +212,8 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 
 /* Filter/focus fades: visual fading is immediate to begin, but a hidden
    card cannot receive clicks or keyboard focus while it disappears. */
-#loreTree .lore-map-visibility{transition:opacity .24s ease,visibility 0s linear}
-#loreTree .lore-map-visibility.lore-map-hidden{opacity:0!important;visibility:hidden;pointer-events:none!important;transition:opacity .24s ease,visibility 0s linear .24s}
+#loreTree .lore-map-visibility{transition:opacity .24s ease,filter .24s ease,visibility 0s linear}
+#loreTree .lore-map-visibility.lore-map-hidden{opacity:0!important;visibility:hidden;pointer-events:none!important;transition:opacity .24s ease,filter .24s ease,visibility 0s linear .24s}
 #loreTree .lore-map-visibility.lore-no-fade{transition:none!important}
 @media(prefers-reduced-motion:reduce){#loreTree .lore-map-visibility{transition:none!important}}
 /* The exit arrow only occupies the breadcrumb row. On phones the second
@@ -240,7 +240,7 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 .lore-tile .lore-score{background:#101820dc}
 .lore-tile.lore-with-photo>.lore-tile-art{
   position:absolute;display:block;inset:1px;width:calc(100% - 2px);height:calc(100% - 2px);
-  object-fit:cover;object-position:center 70%;border-radius:inherit;pointer-events:none;z-index:1;
+  object-fit:cover;object-position:center 40%;padding-top:22px;border-radius:inherit;pointer-events:none;z-index:1;
   -webkit-mask-image:linear-gradient(to bottom,transparent 0%,transparent 29%,rgba(0,0,0,.13) 49%,rgba(0,0,0,.5) 74%,rgba(0,0,0,.98) 100%);
   mask-image:linear-gradient(to bottom,transparent 0%,transparent 29%,rgba(0,0,0,.13) 49%,rgba(0,0,0,.5) 74%,rgba(0,0,0,.98) 100%);
 }
@@ -249,10 +249,15 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 .lore-tile.lore-with-photo .lore-vote-count{color:#ddd9e6}
 .lore-tile.lore-awaiting.lore-with-photo .lore-vote-count{color:var(--lore-tone)}
 .lore-tile.lore-with-photo:is([data-type=monsters],[data-type=characters])>.lore-tile-art{
-  object-position:center 62%;
+  object-position:center 40%;padding-top:26px;
   -webkit-mask-image:linear-gradient(to bottom,transparent 0%,transparent 24%,rgba(0,0,0,.12) 45%,rgba(0,0,0,.67) 70%,black 100%);
   mask-image:linear-gradient(to bottom,transparent 0%,transparent 24%,rgba(0,0,0,.12) 45%,rgba(0,0,0,.67) 70%,black 100%);
 }
 .lore-tile.lore-awaiting::after{z-index:2}
 .lore-tile.lore-awaiting .lore-tile-top,.lore-tile.lore-awaiting .lore-tile-title,.lore-tile.lore-awaiting .lore-vote-count{z-index:3}
 .lore-tile .lore-diamond-outline,.lore-tile.lore-awaiting .lore-outline{z-index:4}
+
+/* Move the image within its fixed, faded frame, so the central subject sits
+   below the darkest part of the mask, without changing node dimensions. */
+.lore-tile.lore-with-photo[data-type=characters]>.lore-tile-art{padding-top:32px}
+#loreTree .lore-map-visibility.lore-spotlight-dim{filter:brightness(.5)}
