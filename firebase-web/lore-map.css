@@ -92,3 +92,13 @@ html.lore-fullscreen-active,html.lore-fullscreen-active body{overflow:hidden;ove
 .lore-map-photo-preview{position:fixed;z-index:1600;width:min(330px,calc(100vw - 16px));max-height:calc(100dvh - 16px);box-sizing:border-box;padding:10px;display:grid;gap:7px;background:#171523;border:1px solid #b2a1ec;border-radius:13px;box-shadow:0 10px 24px #000a;pointer-events:none;color:#f1edfc;overflow:hidden}
 .lore-map-photo-preview img{width:100%;max-height:min(230px,45dvh);object-fit:contain;display:block;border-radius:8px}.lore-map-photo-preview strong{overflow-wrap:anywhere;font-size:.88rem}
 #loreDetail .lore-illustration{margin:.5rem 0 1rem}.lore-create-prompt{justify-self:start;min-height:44px;color:#ddd0ff;border-color:#706099}.lore-copy-field{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
+
+/* The illustration stays at the top while editing/copy actions sit together below. */
+.lore-image-primary-actions{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap}
+.lore-image-primary-actions button{min-height:44px;min-width:0;max-width:100%;white-space:normal;flex:0 1 auto;padding:.55rem .8rem}
+@media(max-width:600px){.lore-image-primary-actions{flex-wrap:nowrap}.lore-image-primary-actions button{flex:1 1 0;line-height:1.25;font-size:.81rem;padding:.54rem .35rem;overflow-wrap:anywhere}}
+
+/* Large responsive atlas photo preview; the badge remains inside the tile. */
+.lore-map-photo-preview{width:min(68vw,960px,calc(100vw - 16px));max-height:calc(100dvh - 16px)}.lore-map-photo-preview img{max-height:min(65dvh,670px);width:100%;height:auto;object-fit:contain}
+@media(max-width:600px){.lore-map-photo-preview{width:calc(100vw - 16px)}.lore-map-photo-preview img{max-height:65dvh}}
+.lore-tile.lore-with-photo[data-type=world] .lore-vote-count,.lore-tile.lore-with-photo[data-type=scenarios] .lore-vote-count,.lore-tile.lore-with-photo[data-type=other] .lore-vote-count{padding-right:44px}
