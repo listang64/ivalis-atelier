@@ -136,3 +136,13 @@ test('entering and leaving full screen fits the overview or preserves the panned
  assert.equal(next.s,panned.s);assert.equal(next.x,panned.x+20);assert.equal(next.y,panned.y+222);
  assert.deepEqual(resizeLoreViewport(next,large,small,layout),panned);
 });
+
+test('review rendering preserves plain text and accents without marking unchanged words',async()=>{
+ const {nextLoreReview,reviewRuns,pendingLoreReview}=await import('./lore-review.js');
+ const old={title:'Ville',details:'Un lac gelé. 🐺',vote_round:0},next={title:'Ville',details:'Un lac immense. 🐺'};
+ const review_changes=nextLoreReview(old,next,{},'ben');
+ const review=pendingLoreReview({...next,vote_round:1,review_changes},'nico',null);
+ assert.deepEqual(reviewRuns(next.details,review.details),[{text:'Un lac ',changed:false},{text:'immense',changed:true},{text:'. 🐺',changed:false}]);
+ assert.equal(pendingLoreReview({...next,vote_round:1,review_changes},'nico',4),null);
+ assert.equal(pendingLoreReview({...next,vote_round:1,review_changes},'ben',null),null);
+});

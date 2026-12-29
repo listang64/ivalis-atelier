@@ -48,3 +48,24 @@ test('reparent replaces the old link and keeps descendants, prior votes, and rev
  await call(n,'/api/lore/'+y.id,'PATCH',{action:'reparent',target_id:b1.id,rev:1});
  data=await get(n,'/api/lore');assert.equal(data.ideas.find(i=>i.id===y.id).parent_id,b1.id);assert.equal(data.ideas.find(i=>i.id===x.id).parent_id,null);assert.equal(data.links.some(l=>l.from===x.id&&l.to===y.id),false);
 });
+
+test('lore reviews accumulate per viewer, survive own edits and clear only on that viewer’s vote',async()=>{
+ const p=await get(n,'/api/lore','POST',{category:'world',title:'Khatarn',details:'Ville froide. Commerce de fer.',rating:5}),path='/api/lore/'+p.id;
+ const read=async who=>(await get(who,'/api/lore')).ideas.find(i=>i.id===p.id);
+ const marked=(row,field)=>Array.from(row[field].matchAll(/[\p{L}\p{M}\p{N}]+/gu)).filter(m=>row.review?.[field].slice(m.index,m.index+m[0].length).includes('1')).map(m=>m[0]);
+ assert.equal((await read(b)).review,null);
+ await get(b,path,'PATCH',{action:'vote',rating:4});
+ await get(b,path,'PUT',{title:'Khatarn',details:'Ville immense. Commerce de fer.',rev:1});
+ assert.deepEqual(marked(await read(n),'details'),['immense']);assert.equal((await read(b)).review,null);
+ await get(b,path,'PUT',{title:'Khatarn',details:'Ville immense. Commerce de fer et de laine.',rev:2});
+ assert.deepEqual(marked(await read(n),'details'),['immense','et','de','laine']);
+ await get(n,path,'PUT',{title:'Khatarn',details:'Ville immense. Commerce de fer et de laine. Fortifiée.',rev:3});
+ assert.deepEqual(marked(await read(n),'details'),['immense','et','de','laine']);assert.deepEqual(marked(await read(b),'details'),['Fortifiée']);
+ await get(n,path,'PATCH',{action:'vote',rating:5,vote_round:3});
+ assert.equal((await read(n)).review,null);assert.deepEqual(marked(await read(b),'details'),['Fortifiée']);
+ await get(b,path,'PUT',{title:'Khatarn royale',details:'Ville immense. Commerce de fer et de laine.',rev:4});
+ assert.deepEqual(marked(await read(n),'title'),['royale']);assert.equal((await read(n)).review.removed,true);
+ await get(n,path,'PUT',{title:'Khatarn royale',details:'Ville immense. Commerce de fer et de laine.',rev:5,space_extra:true});
+ assert.deepEqual(marked(await read(n),'title'),['royale']);assert.equal((await read(n)).vote_round,4);
+ await get(n,path,'PATCH',{action:'vote',rating:3,vote_round:4});assert.equal((await read(n)).review,null);
+});

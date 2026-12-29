@@ -1,3 +1,4 @@
+import {collectLoreReview} from '../firebase-web/lore-review.js';
 import {authenticate,wrapCredential} from './firestore.js';
 import {loreImageHandler} from './lore-images.js';
 const loreImages=loreImageHandler();
@@ -7,7 +8,7 @@ import {publishPDF,pdfBytes,requestPDF,reportMeta,validDate} from './reports.js'
 const headers={'Cache-Control':'no-store','Content-Type':'application/json','X-Content-Type-Options':'nosniff'};
 const json=(v,status=200)=>Response.json(v,{status,headers});
 const pick=(a,fields)=>Object.fromEntries(Object.keys(fields).filter(k=>Object.hasOwn(a,k)).map(k=>[k,a[k]]));
-const serverInfo={name:'ivalis-atelier-muse',version:'2.2.4'},capabilities={tools:{}};
+const serverInfo={name:'ivalis-atelier-muse',version:'2.2.5'},capabilities={tools:{}};
 const versions=['2026-07-28','2025-11-25','2025-06-18','2025-03-26'];
 const filter=(rows,a,keys)=>rows.filter(row=>keys.every(k=>a[k]===undefined||a[k]===row[k]));
 export async function callTool(name,a,agent){
@@ -26,9 +27,9 @@ export async function callTool(name,a,agent){
   if(name==='rename_prompt_group'){const g=groups.find(g=>g.id===id);museAssert(g,'Groupe introuvable.',404);g.name=a.name;}
   const saved=await api('/api/prompts','PUT',{rev:a.rev,groups,bubbles});return {id,rev:saved.rev};
  }
- if(name==='list_lore'){const d=await api('/api/lore');const ideas=filter(d.ideas,a,['state','category']).map(({edit_rev,...x})=>({...x,rev:edit_rev})),ids=new Set(ideas.map(i=>i.id));return {author:d.author,ideas,links:d.links.filter(l=>ids.has(l.from)&&ids.has(l.to))};}
+ if(name==='list_lore'){const d=await api('/api/lore');const ideas=filter(d.ideas,a,['state','category']).map(({edit_rev,review,...x})=>({...x,rev:edit_rev})),ids=new Set(ideas.map(i=>i.id));return {author:d.author,ideas,links:d.links.filter(l=>ids.has(l.from)&&ids.has(l.to))};}
  if(name==='create_lore'){const id=await stable(name,a.request_id);return api('/api/lore','POST',{details:'',...pick(a,museLoreFields),rating:a.rating,...(a.parent_id?{parent_id:a.parent_id}:{})},id);}
- if(name==='update_lore')return store.transaction(async tr=>{const old=await tr.get('lore_ideas',a.id);museAssert(old&&old.state!=='deleted','Idée introuvable.',404);museAssert(old.edit_rev===a.rev,'Idée modifiée depuis la lecture.',409);const p=pick(a,museLoreFields);museAssert(Object.keys(p).length,'Aucun champ à modifier.');const next={...old,...p,edit_rev:old.edit_rev+1};museAssert(['world','characters','monsters','scenarios','other'].includes(next.category)&&next.title.trim()&&next.title.length<=100&&next.details.length<=4000,'Idée invalide.');next.title=next.title.trim();next.details=next.details.trim();if(next.title===old.title&&next.details===old.details&&next.category===old.category)return{id:a.id,rev:old.edit_rev,changed:false};tr.set('lore_ideas',a.id,{...next,vote_round:(old.vote_round??0)+1});return{id:a.id,rev:next.edit_rev,changed:true};});
+ if(name==='update_lore')return store.transaction(async tr=>{const old=await tr.get('lore_ideas',a.id);museAssert(old&&old.state!=='deleted','Idée introuvable.',404);museAssert(old.edit_rev===a.rev,'Idée modifiée depuis la lecture.',409);const p=pick(a,museLoreFields);museAssert(Object.keys(p).length,'Aucun champ à modifier.');const next={...old,...p,edit_rev:old.edit_rev+1};museAssert(['world','characters','monsters','scenarios','other'].includes(next.category)&&next.title.trim()&&next.title.length<=100&&next.details.length<=4000,'Idée invalide.');next.title=next.title.trim();next.details=next.details.trim();if(next.title===old.title&&next.details===old.details&&next.category===old.category)return{id:a.id,rev:old.edit_rev,changed:false};const review_changes=await collectLoreReview(tr,old,next,'nico');tr.set('lore_ideas',a.id,{...next,vote_round:(old.vote_round??0)+1,review_changes});return{id:a.id,rev:next.edit_rev,changed:true};});
  if(name==='list_sheets')return api('/api/tasks/'+a.task_id+'/sheets');
  if(name==='get_sheet')return api('/api/tasks/'+a.task_id+'/sheets/'+a.id);
  if(name==='create_sheet')return api('/api/tasks/'+a.task_id+'/sheets','POST',pick(a,museSheetFields));

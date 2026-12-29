@@ -81,3 +81,5 @@ html.lore-fullscreen-active,html.lore-fullscreen-active body{overflow:hidden;ove
 .lore-image-status{color:var(--muted);font-size:.85rem}
 .lore-image-preview img[hidden],.lore-image-viewer img[hidden]{display:none}
 .lore-image-settings{justify-self:start;font-size:.75rem;color:var(--muted);padding:4px 8px}
+
+#loreDetail .lore-review-change{color:#ffb1b8}#loreDetail .lore-review-note{color:#ffb1b8;font-size:.81rem;margin:.5rem 0}

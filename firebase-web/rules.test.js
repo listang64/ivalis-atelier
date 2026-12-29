@@ -46,3 +46,15 @@ test('private Lore images preserve votes; only members attach and owner configur
  await assertFails(getDoc(doc(x,'lore_image_settings','cloudinary')));
  await assertFails(getDoc(doc(anon,'lore_image_settings','cloudinary')));
 });
+
+test('review metadata persists while each member votes separately and outsiders cannot edit',async()=>{
+ const p=await call(a,'/api/lore','POST',{category:'world',title:'Review',details:'Ancien texte.',rating:4});const id=(await p.json()).id,path='/api/lore/'+id;
+ await call(c,path,'PATCH',{action:'vote',rating:5});
+ const r=await call(c,path,'PUT',{title:'Review',details:'Nouveau texte.',rev:1});assert.equal(r.status,200,await r.clone().text());
+ const row=(await getDoc(doc(n,'lore_ideas',id))).data();assert.equal(row.review_changes.nico.details,'11111110000000');
+ await assertFails(setDoc(doc(x,'lore_ideas',id),{...row,title:'Other',edit_rev:3,vote_round:2}));
+ await assertFails(setDoc(doc(n,'lore_ideas',id),{...row,title:'Other',edit_rev:3,vote_round:2,review_changes:{...row.review_changes,round:2,ben:{...row.review_changes.ben,details:'bad'}}}));
+ const read=async who=>(await (await call(who,'/api/lore')).json()).ideas.find(i=>i.id===id);
+ assert.ok((await read(a)).review);assert.equal((await read(c)).review,null);
+ assert.equal((await call(a,path,'PATCH',{action:'vote',rating:4,vote_round:1})).status,200);assert.equal((await read(a)).review,null);
+});
