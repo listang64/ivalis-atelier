@@ -48,3 +48,29 @@ test('questions: key linked once by Nico, limited to his groups, never answers, 
 });
 test('revoked key immediately loses all data access',async()=>{await assertSucceeds(updateDoc(doc(n,'mcp_keys','muse-uid'),{active:false}));await assertFails(getDocs(collection(m,'tasks')));await assertFails(setDoc(doc(m,'patch_notes','669'),{version:669,date:'2026-12-27',title:'Test',changes:['Test']}));await assertFails(getDoc(doc(m,'reports','muse_2026-12-27')));await assertFails(updateDoc(doc(n,'mcp_keys','muse-uid'),{active:true}));});
 await test.after(async()=>await env.cleanup());
+
+test('Cloudinary setup and image linking through the REST API under the actual Firebase rules',async()=>{
+ const {firestoreStore}=await import('./firestore.js'),{loreImageHandler,resolveImageMember}=await import('./lore-images.js');
+ const projectId='demo-ivalis-atelier',root='http://127.0.0.1:8183/v1/projects/'+projectId+'/databases/(default)/documents';
+ const token=(user,email)=>{const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url'),iat=Math.floor(Date.now()/1000);return b64({alg:'none',typ:'JWT'})+'.'+b64({sub:user,user_id:user,iat,exp:iat+3600,aud:projectId,iss:'https://securetoken.google.com/'+projectId,email,email_verified:true,firebase:{sign_in_provider:'google.com',identities:{}}})+'.';};
+ const tokens={nico:token('nico-uid','nico@example.test'),ben:token('ben-uid','ben@example.test'),outside:token('outside','outside@example.test')};const owner=firestoreStore(tokens.nico,{base:root}),ben=firestoreStore(tokens.ben,{base:root}),outsider=firestoreStore(tokens.outside,{base:root});
+ await env.withSecurityRulesDisabled(async c=>{for(const r of ['nico','ben'])await setDoc(doc(c.firestore(),'task_recap_seen',r),{viewer_role:r,viewer_id:r+'-uid',through_seq:0,through_validation_seq:0,through_patch_version:609});});
+ assert.equal(await owner.getVersioned('lore_image_settings','cloudinary'),null);
+ const api=createAPI(st(n),{role:'nico',uid:'nico-uid'}),created=await api('/api/lore',{method:'POST',body:JSON.stringify({title:'Test image',details:'Contenu fictif',category:'world',rating:5})});assert.equal(created.status,201);const {id:ideaId}=await created.json();
+ let role='nico';
+ const image='22222222-2222-4222-8222-222222222222';
+ const handler=loreImageHandler({authorize:req=>resolveImageMember(req,{storeForToken:t=>firestoreStore(t,{base:root})}),newId:()=>image,fetcher:async(url)=>url.endsWith('/ping')?Response.json({status:'ok'}):Response.json({public_id:'ivalis-atelier/lore/'+ideaId+'/'+image,type:'authenticated',format:'webp'})});
+ const call=(path,method='GET',body)=>handler(new Request('https://worker.test/api/lore-image/'+path,{method,headers:{Origin:'https://listang64.github.io',Authorization:'Bearer '+tokens[role]},...(body?{body}:{})}),{MCP_MASTER_KEY:'ab'.repeat(32)});
+ const config={cloud:'test-at-atelier',key:'123456789012',secret:'fictional-secret-123456'};
+ const r=await call('config','POST',JSON.stringify(config));assert.equal(r.status,200,await r.clone().text());
+ const initial=await owner.getVersioned('lore_image_settings','cloudinary');assert.ok(initial.data.sealed&&!initial.data.sealed.includes(config.secret));
+ assert.equal((await call('config','POST',JSON.stringify(config))).status,200);
+ await assert.rejects(()=>owner.compareAndSet('lore_image_settings','cloudinary',{sealed:'b'.repeat(200)},initial.updateTime));
+ await assert.rejects(()=>outsider.getVersioned('lore_image_settings','cloudinary'));role='outside';assert.equal((await call('config')).status,403);
+ role='ben';assert.deepEqual(await (await call('config')).json(),{configured:true,canConfigure:false});
+ assert.equal((await call('config','POST',JSON.stringify(config))).status,403);
+ const old=await ben.getVersioned('lore_ideas',ideaId);
+ const upload=await call(ideaId+'?rev='+old.data.edit_rev,'POST',new Uint8Array([255,216,255,...Array(20).fill(0)]));assert.equal(upload.status,201,await upload.clone().text());
+ const next=await ben.getVersioned('lore_ideas',ideaId);
+ assert.equal(next.data.image_asset,image);assert.equal(next.data.vote_round,old.data.vote_round);assert.equal(next.data.edit_rev,old.data.edit_rev+1);
+});

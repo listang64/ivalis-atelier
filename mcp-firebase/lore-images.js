@@ -11,7 +11,7 @@ async function secretKey(env){must(/^[0-9a-f]{64}$/.test(env.MCP_MASTER_KEY??'')
 function validConfig(c){return c&&typeof c.cloud==='string'&&/^[a-z0-9_-]{1,60}$/i.test(c.cloud)&&typeof c.key==='string'&&/^\d{6,30}$/.test(c.key)&&typeof c.secret==='string'&&/^[A-Za-z0-9_-]{12,128}$/.test(c.secret);}
 async function seal(c,env){const k=await secretKey(env),iv=crypto.getRandomValues(new Uint8Array(12)),data=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad},k,enc.encode(JSON.stringify(c))));return bytesToB64(Uint8Array.from([...iv,...data]));}
 async function unseal(s,env){try{const bytes=fromB64(s),k=await secretKey(env),c=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData:aad},k,bytes.slice(12))));must(validConfig(c),'Configuration invalide.');return c;}catch{throw error('Connexion Cloudinary à rétablir.',503);}}
-async function member(request){const token=/^Bearer ([\w.\-]+)$/.exec(request.headers.get('Authorization')??'')?.[1];must(token,'Connexion requise.',401);const store=firestoreStore(token);
+export async function resolveImageMember(request,{storeForToken=firestoreStore}={}){const token=/^Bearer ([\w.\-]+)$/.exec(request.headers.get('Authorization')??'')?.[1];must(token,'Connexion requise.',401);const store=storeForToken(token);
  for(const role of ['nico','ben']){try{const r=await store.get('task_recap_seen',role);if(r?.viewer_role===role)return {store,role};}catch(e){if(e.status!==403)throw e;}}
  throw error('Accès réservé à Nico et Ben.',403);
 }
@@ -21,35 +21,37 @@ function imageType(b){if(b.length>=12&&b[0]===255&&b[1]===216&&b[2]===255)return
 const publicId=(id,asset)=>'ivalis-atelier/lore/'+id+'/'+asset;
 async function cloudPost(c,action,params,file,fetcher){const data={...params,timestamp:String(Math.floor(Date.now()/1000))};const sig=await digest(Object.keys(data).sort().map(k=>k+'='+data[k]).join('&')+c.secret);const body=new FormData();for(const [k,v] of Object.entries(data))body.append(k,v);body.append('api_key',c.key);body.append('signature',hex(sig));if(file)body.append('file',file,'illustration');const res=await fetcher('https://api.cloudinary.com/v1_1/'+c.cloud+'/image/'+action,{method:'POST',body,redirect:'error'});must(res.ok,'Cloudinary a refusé la demande. Vérifie la connexion et les limites du compte.',502);return res.json();}
 async function download(c,id,asset,small,fetcher){const path=(small?'c_limit,w_360,h_240':'c_limit,w_2400,h_2400')+'/v1/'+publicId(id,asset)+'.webp';const sig=bytesToB64(await digest(path+c.secret)).replaceAll('+','-').replaceAll('/','_').slice(0,8);const res=await fetcher('https://res.cloudinary.com/'+c.cloud+'/image/authenticated/s--'+sig+'--/'+path,{redirect:'error'});must(res.ok&&/^image\/(webp|jpeg|png)(?:;|$)/i.test(res.headers.get('Content-Type')??''),'Image Cloudinary indisponible.',502);return res;}
-export function loreImageHandler({authorize=member,fetcher=(...args)=>fetch(...args),newId=()=>crypto.randomUUID()}={}){return async(request,env)=>{
+export function loreImageHandler({authorize=resolveImageMember,fetcher=(...args)=>fetch(...args),newId=()=>crypto.randomUUID()}={}){return async(request,env)=>{
  const url=new URL(request.url),path=url.pathname,setting=path==='/api/lore-image/config',m=path.match(/^\/api\/lore-image\/([^/]+)$/);if(!setting&&!m)return null;
  const o=request.headers.get('Origin'),cors=o===origin?{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Vary':'Origin'}:{};
  const headers={...cors,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
  const reply=(v,status=200)=>Response.json(v,{status,headers});
  if(o&&o!==origin)return reply({error:'Origine inattendue.'},403);
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
+ let stage='Vérification du compte';
  try{
   const {store,role}=await authorize(request);
   if(setting){
+   stage='Lecture de la configuration';
    if(request.method==='GET'){const row=await store.get('lore_image_settings','cloudinary');return reply({configured:!!row,canConfigure:role==='nico'});}
    must(request.method==='POST','Action inconnue.',405);must(role==='nico','Nico doit connecter Cloudinary.',403);
    let c;try{c=JSON.parse(dec.decode(await readLimited(request,2048)));}catch{throw error('Configuration invalide.',400);}must(validConfig(c),'Vérifie les trois identifiants Cloudinary.');
-   const old=await getConfig(store,env);must(!old||old.cloud===c.cloud,'Conserve le même cloud pour ne pas perdre les illustrations existantes.',409);
-   const ping=await fetcher('https://api.cloudinary.com/v1_1/'+c.cloud+'/ping',{headers:{Authorization:'Basic '+btoa(c.key+':'+c.secret)},redirect:'error'});must(ping.ok&&(await ping.json()).status==='ok','Identifiants Cloudinary refusés.',400);
-   const sealed=await seal(c,env);await store.transaction(async tr=>{const current=await tr.get('lore_image_settings','cloudinary');if(current){const previous=await unseal(current.sealed,env);must(previous.cloud===c.cloud,'Configuration modifiée.',409);}tr.set('lore_image_settings','cloudinary',{sealed});});return reply({configured:true,canConfigure:true});
+   const snapshot=await store.getVersioned('lore_image_settings','cloudinary');const old=snapshot?await unseal(snapshot.data.sealed,env):null;must(!old||old.cloud===c.cloud,'Conserve le même cloud pour ne pas perdre les illustrations existantes.',409);
+   stage='Vérification des identifiants Cloudinary';const ping=await fetcher('https://api.cloudinary.com/v1_1/'+c.cloud+'/ping',{headers:{Authorization:'Basic '+btoa(c.key+':'+c.secret)},redirect:'error'});must(ping.ok&&(await ping.json()).status==='ok','Identifiants Cloudinary refusés.',400);
+   stage='Enregistrement de la configuration';const sealed=await seal(c,env);await store.compareAndSet('lore_image_settings','cloudinary',{sealed},snapshot?.updateTime);return reply({configured:true,canConfigure:true});
   }
-  const id=m[1];must(uuid.test(id),'Idée introuvable.',404);const idea=await store.get('lore_ideas',id);must(idea&&idea.state!=='deleted','Idée introuvable.',404);
-  const c=await getConfig(store,env);must(c,'Cloudinary doit être connecté une première fois par Nico.',428);
+  stage='Lecture de l’idée';const id=m[1];must(uuid.test(id),'Idée introuvable.',404);const snapshot=await store.getVersioned('lore_ideas',id),idea=snapshot?.data;must(idea&&idea.state!=='deleted','Idée introuvable.',404);
+  stage='Lecture de la configuration';const c=await getConfig(store,env);must(c,'Cloudinary doit être connecté une première fois par Nico.',428);
   if(request.method==='GET'){must(uuid.test(idea.image_asset??''),'Image introuvable.',404);const res=await download(c,id,idea.image_asset,url.searchParams.get('size')==='thumb',fetcher);return new Response(res.body,{headers:{...headers,'Content-Type':res.headers.get('Content-Type')}});}
   must(request.method==='POST','Action inconnue.',405);must(idea.state==='active','Restaure cette idée pour ajouter une image.',409);
   const rev=Number(url.searchParams.get('rev'));must(Number.isSafeInteger(rev)&&rev===idea.edit_rev,'Idée modifiée. Rouvre-la avant de réessayer.',409);
   const b=await readLimited(request,max),type=imageType(b);must(type,'Utilise une image JPEG, PNG ou WebP.');
   const asset=newId(),pid=publicId(id,asset);must(uuid.test(asset),'Identifiant invalide.',500);
-  const uploaded=await cloudPost(c,'upload',{public_id:pid,type:'authenticated',format:'webp',overwrite:'false'},new Blob([b],{type}),fetcher);
+  stage='Envoi de l’image';const uploaded=await cloudPost(c,'upload',{public_id:pid,type:'authenticated',format:'webp',overwrite:'false'},new Blob([b],{type}),fetcher);
   must(uploaded.public_id===pid&&uploaded.type==='authenticated'&&uploaded.format==='webp','Cloudinary n’a pas confirmé le stockage privé.',502);
-  try{await store.transaction(async tr=>{const row=await tr.get('lore_ideas',id);must(row&&row.state==='active'&&row.edit_rev===rev,'Idée modifiée. Rien n’a été écrasé.',409);tr.set('lore_ideas',id,{...row,image_asset:asset,edit_rev:row.edit_rev+1});});}
+  stage='Enregistrement de l’image';try{await store.compareAndSet('lore_ideas',id,{...idea,image_asset:asset,edit_rev:idea.edit_rev+1},snapshot.updateTime);}
   catch(e){try{const current=await store.get('lore_ideas',id);if(current?.image_asset===asset)return reply({asset});if(current)await cloudPost(c,'destroy',{public_id:pid,type:'authenticated',invalidate:'true'},null,fetcher);}catch{}throw e;}
   // Keep the previous image if a replacement is made; never silently destroy a user's media.
   return reply({asset},201);
- }catch(e){return reply({error:e.public?e.message:'Service d’images temporairement indisponible.'},e.status??503);}
+ }catch(e){return reply({error:e.public?(e.status===403&&e.message==='Accès Firebase refusé.'?stage+' : accès Firebase refusé.':e.message):'Service d’images temporairement indisponible.'},e.status??503);}
 };}

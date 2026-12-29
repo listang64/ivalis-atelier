@@ -4,7 +4,7 @@ import {loreImageHandler} from './lore-images.js';
 const id='11111111-1111-4111-8111-111111111111',asset='22222222-2222-4222-8222-222222222222';
 const idea={id,state:'active',edit_rev:2,vote_round:3,details:'une idée',title:'Khatarn'};
 const rows=new Map([['lore_ideas/'+id,idea]]);
-const store={get:async(c,i)=>rows.get(c+'/'+i),transaction:async fn=>fn({get:async(c,i)=>rows.get(c+'/'+i),set:(c,i,v)=>rows.set(c+'/'+i,v)})};
+const store={get:async(c,i)=>rows.get(c+'/'+i),getVersioned:async(c,i)=>rows.has(c+'/'+i)?{data:rows.get(c+'/'+i),updateTime:'test-version'}:null,compareAndSet:async(c,i,v,version)=>{assert.equal(version,rows.has(c+'/'+i)?'test-version':undefined);rows.set(c+'/'+i,v);}};
 let cloudCalls=[],role='nico';
 const config={cloud:'test-at-atelier',key:'123456789012',secret:'fictional-secret-123456'};
 const handler=loreImageHandler({authorize:async request=>{if(request.headers.get('Authorization')!=='Bearer TEST')throw Object.assign(Error('Refus'),{public:true,status:403});return{store,role};},newId:()=>asset,fetcher:async(url,options)=>{
