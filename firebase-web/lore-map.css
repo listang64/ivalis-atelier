@@ -85,3 +85,10 @@ html.lore-fullscreen-active,html.lore-fullscreen-active body{overflow:hidden;ove
 #loreDetail .lore-review-change{color:#ffb1b8}#loreDetail .lore-review-note{color:#ffb1b8;font-size:.81rem;margin:.5rem 0}
 
 .lore-image-remove{justify-self:start;min-height:44px;font-size:.85rem}
+
+.lore-photo-badge{position:absolute;z-index:5;width:34px;height:34px;min-width:0;min-height:0;padding:5px;display:grid;place-items:center;transform:translate(-50%,-50%) scale(var(--lore-photo-scale,1));border:1.5px solid #c8b7ff;border-radius:10px;background:#30234c;color:#f1e9ff;box-shadow:0 2px 6px #0009;touch-action:none}
+.lore-photo-badge svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.lore-photo-badge[aria-expanded=true]{background:#765ba8}.lore-photo-badge[hidden],.lore-map-photo-preview[hidden],.lore-map-photo-preview img[hidden],.lore-map-photo-preview span[hidden]{display:none!important}
+.lore-map-photo-preview{position:fixed;z-index:1600;width:min(330px,calc(100vw - 16px));max-height:calc(100dvh - 16px);box-sizing:border-box;padding:10px;display:grid;gap:7px;background:#171523;border:1px solid #b2a1ec;border-radius:13px;box-shadow:0 10px 24px #000a;pointer-events:none;color:#f1edfc;overflow:hidden}
+.lore-map-photo-preview img{width:100%;max-height:min(230px,45dvh);object-fit:contain;display:block;border-radius:8px}.lore-map-photo-preview strong{overflow-wrap:anywhere;font-size:.88rem}
+#loreDetail .lore-illustration{margin:.5rem 0 1rem}.lore-create-prompt{justify-self:start;min-height:44px;color:#ddd0ff;border-color:#706099}.lore-copy-field{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}

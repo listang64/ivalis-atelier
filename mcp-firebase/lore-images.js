@@ -21,6 +21,25 @@ function imageType(b){if(b.length>=12&&b[0]===255&&b[1]===216&&b[2]===255)return
 const publicId=(id,asset)=>'ivalis-atelier/lore/'+id+'/'+asset;
 async function cloudPost(c,action,params,file,fetcher){const data={...params,timestamp:String(Math.floor(Date.now()/1000))};const sig=await digest(Object.keys(data).sort().map(k=>k+'='+data[k]).join('&')+c.secret);const body=new FormData();for(const [k,v] of Object.entries(data))body.append(k,v);body.append('api_key',c.key);body.append('signature',hex(sig));if(file)body.append('file',file,'illustration');const res=await fetcher('https://api.cloudinary.com/v1_1/'+c.cloud+'/image/'+action,{method:'POST',body,redirect:'error'});must(res.ok,'Cloudinary a refusé la demande. Vérifie la connexion et les limites du compte.',502);return res.json();}
 async function download(c,id,asset,small,fetcher){const path=(small?'c_limit,w_360,h_240':'c_limit,w_2400,h_2400')+'/v1/'+publicId(id,asset)+'.webp';const sig=bytesToB64(await digest(path+c.secret)).replaceAll('+','-').replaceAll('/','_').slice(0,8);const res=await fetcher('https://res.cloudinary.com/'+c.cloud+'/image/authenticated/s--'+sig+'--/'+path,{redirect:'error'});must(res.ok&&/^image\/(webp|jpeg|png)(?:;|$)/i.test(res.headers.get('Content-Type')??''),'Image Cloudinary indisponible.',502);return res;}
+// Persist the exact obsolete image before destroying it. If Cloudinary fails,
+// a later retry can finish safely without losing track of the old file.
+async function cleanupObsolete(store,c,id,fetcher){
+ let snapshot=await store.getVersioned('lore_ideas',id);const pending=snapshot?.data.image_cleanup;
+ if(!pending)return true;
+ must(uuid.test(pending)&&pending!==snapshot.data.image_asset,'Nettoyage d’image invalide.',409);
+ try{
+  const result=await cloudPost(c,'destroy',{public_id:publicId(id,pending),type:'authenticated',invalidate:'true'},null,fetcher);
+  if(!['ok','not found'].includes(result.result))return false;
+ }catch{return false;}
+ for(let n=0;n<3;n++){
+  snapshot=await store.getVersioned('lore_ideas',id);
+  if(!snapshot?.data.image_cleanup)return true;
+  if(snapshot.data.image_cleanup!==pending)return false;
+  try{await store.compareAndSet('lore_ideas',id,{...snapshot.data,image_cleanup:null},snapshot.updateTime);return true;}
+  catch(e){if(e.status!==409)throw e;}
+ }
+ return false;
+}
 export function loreImageHandler({authorize=resolveImageMember,fetcher=(...args)=>fetch(...args),newId=()=>crypto.randomUUID()}={}){return async(request,env)=>{
  const url=new URL(request.url),path=url.pathname,setting=path==='/api/lore-image/config',m=path.match(/^\/api\/lore-image\/([^/]+)$/);if(!setting&&!m)return null;
  const o=request.headers.get('Origin'),cors=o===origin?{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'GET, POST, DELETE, OPTIONS','Vary':'Origin'}:{};
@@ -40,18 +59,19 @@ export function loreImageHandler({authorize=resolveImageMember,fetcher=(...args)
    stage='Vérification des identifiants Cloudinary';const ping=await fetcher('https://api.cloudinary.com/v1_1/'+c.cloud+'/ping',{headers:{Authorization:'Basic '+btoa(c.key+':'+c.secret)},redirect:'error'});must(ping.ok&&(await ping.json()).status==='ok','Identifiants Cloudinary refusés.',400);
    stage='Enregistrement de la configuration';const sealed=await seal(c,env);await store.compareAndSet('lore_image_settings','cloudinary',{sealed},snapshot?.updateTime);return reply({configured:true,canConfigure:true});
   }
-  stage='Lecture de l’idée';const id=m[1];must(uuid.test(id),'Idée introuvable.',404);const snapshot=await store.getVersioned('lore_ideas',id),idea=snapshot?.data;must(idea&&idea.state!=='deleted','Idée introuvable.',404);
+  stage='Lecture de l’idée';const id=m[1];must(uuid.test(id),'Idée introuvable.',404);let snapshot=await store.getVersioned('lore_ideas',id),idea=snapshot?.data;must(idea&&idea.state!=='deleted','Idée introuvable.',404);
   stage='Lecture de la configuration';const c=await getConfig(store,env);must(c,'Cloudinary doit être connecté une première fois par Nico.',428);
   if(request.method==='GET'){must(uuid.test(idea.image_asset??''),'Image introuvable.',404);const res=await download(c,id,idea.image_asset,url.searchParams.get('size')==='thumb',fetcher);return new Response(res.body,{headers:{...headers,'Content-Type':res.headers.get('Content-Type')}});}
+  if(request.method==='POST'&&url.searchParams.get('cleanup')==='1'){stage='Nettoyage de l’ancienne image';return reply({cloudDeleted:await cleanupObsolete(store,c,id,fetcher)});}
+  if(idea.image_cleanup){stage='Nettoyage de l’ancienne image';must(await cleanupObsolete(store,c,id,fetcher),'Ancien fichier encore en attente de suppression. Réessaie le nettoyage.',503);snapshot=await store.getVersioned('lore_ideas',id);idea=snapshot?.data;must(idea&&idea.state!=='deleted','Idée introuvable.',404);}
   if(request.method==='DELETE'){
    must(idea.state==='active','Restaure cette idée pour supprimer son image.',409);
    const rev=Number(url.searchParams.get('rev')),asset=url.searchParams.get('asset');
    must(uuid.test(asset??'')&&Number.isSafeInteger(rev)&&rev===idea.edit_rev&&asset===idea.image_asset,'Illustration modifiée. Rouvre l’idée avant de réessayer.',409);
    // Detach atomically before deleting the precise old asset. A concurrent edit
    // cannot cause deletion of a replacement or another idea's image.
-   stage='Suppression de l’image';await store.compareAndSet('lore_ideas',id,{...idea,image_asset:null,edit_rev:idea.edit_rev+1},snapshot.updateTime);
-   let cloudDeleted=false;try{const result=await cloudPost(c,'destroy',{public_id:publicId(id,asset),type:'authenticated',invalidate:'true'},null,fetcher);cloudDeleted=['ok','not found'].includes(result.result);}catch{}
-   return reply({removed:true,cloudDeleted});
+   stage='Suppression de l’image';await store.compareAndSet('lore_ideas',id,{...idea,image_asset:null,image_cleanup:asset,edit_rev:idea.edit_rev+1},snapshot.updateTime);
+   const cloudDeleted=await cleanupObsolete(store,c,id,fetcher);return reply({removed:true,cloudDeleted});
   }
   must(request.method==='POST','Action inconnue.',405);must(idea.state==='active','Restaure cette idée pour ajouter une image.',409);
   const rev=Number(url.searchParams.get('rev'));must(Number.isSafeInteger(rev)&&rev===idea.edit_rev,'Idée modifiée. Rouvre-la avant de réessayer.',409);
@@ -59,9 +79,8 @@ export function loreImageHandler({authorize=resolveImageMember,fetcher=(...args)
   const asset=newId(),pid=publicId(id,asset);must(uuid.test(asset),'Identifiant invalide.',500);
   stage='Envoi de l’image';const uploaded=await cloudPost(c,'upload',{public_id:pid,type:'authenticated',format:'webp',overwrite:'false'},new Blob([b],{type}),fetcher);
   must(uploaded.public_id===pid&&uploaded.type==='authenticated'&&uploaded.format==='webp','Cloudinary n’a pas confirmé le stockage privé.',502);
-  stage='Enregistrement de l’image';try{await store.compareAndSet('lore_ideas',id,{...idea,image_asset:asset,edit_rev:idea.edit_rev+1},snapshot.updateTime);}
-  catch(e){try{const current=await store.get('lore_ideas',id);if(current?.image_asset===asset)return reply({asset});if(current)await cloudPost(c,'destroy',{public_id:pid,type:'authenticated',invalidate:'true'},null,fetcher);}catch{}throw e;}
-  // Keep the previous image if a replacement is made; never silently destroy a user's media.
-  return reply({asset},201);
+  stage='Enregistrement de l’image';try{await store.compareAndSet('lore_ideas',id,{...idea,image_asset:asset,image_cleanup:idea.image_asset??null,edit_rev:idea.edit_rev+1},snapshot.updateTime);}
+  catch(e){try{const current=await store.get('lore_ideas',id);if(current?.image_asset===asset)return reply({asset,cloudDeleted:await cleanupObsolete(store,c,id,fetcher)});if(current)await cloudPost(c,'destroy',{public_id:pid,type:'authenticated',invalidate:'true'},null,fetcher);}catch{}throw e;}
+  const cloudDeleted=await cleanupObsolete(store,c,id,fetcher);return reply({asset,cloudDeleted},201);
  }catch(e){return reply({error:e.public?(e.status===403&&e.message==='Accès Firebase refusé.'?stage+' : accès Firebase refusé.':e.message):'Service d’images temporairement indisponible.'},e.status??503);}
 };}

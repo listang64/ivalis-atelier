@@ -68,6 +68,11 @@ service cloud.firestore {
       return d.review_changes is map && d.review_changes.keys().hasOnly(['round','nico','ben']) &&
         d.review_changes.round == loreRound(d) && validReviewPart(d.review_changes.nico) && validReviewPart(d.review_changes.ben);
     }
+    function validImageChange(d,old) {
+      return old.get('image_cleanup',null) == null && d.image_asset != old.get('image_asset',null) &&
+        (loreId(d.image_asset) || (d.image_asset == null && loreId(old.get('image_asset',null)))) &&
+        d.get('image_cleanup',null) == old.get('image_asset',null);
+    }
     match /lore_image_settings/cloudinary {
       allow get: if member();
       allow create, update: if owner() && request.resource.data.keys().hasOnly(['sealed']) && text(request.resource.data.sealed,1000) && request.resource.data.sealed.size() >= 40;
@@ -79,7 +84,8 @@ service cloud.firestore {
       allow update: if member() && resource.data.state == 'active' && validIdea(request.resource.data,id) && request.resource.data.edit_rev == resource.data.edit_rev + 1 && request.resource.data.get('space_extra',false) is bool && loreEdit(request.resource.data,resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','details','edit_rev','vote_round','space_extra','review_changes']) && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['review_changes']) || validLoreReview(request.resource.data));
       allow update: if member() && resource.data.state == 'active' && validIdea(request.resource.data,id) && request.resource.data.edit_rev == resource.data.edit_rev + 1 && request.resource.data.space_extra is bool && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['space_extra','edit_rev']);
       allow update: if member() && resource.data.state == 'active' && validIdea(request.resource.data,id) && request.resource.data.edit_rev == resource.data.edit_rev + 1 && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['parent_id','edit_rev']) && validLoreParent(request.resource.data,id);
-      allow update: if member() && resource.data.state == 'active' && validIdea(request.resource.data,id) && request.resource.data.edit_rev == resource.data.edit_rev + 1 && (loreId(request.resource.data.image_asset) || (request.resource.data.image_asset == null && loreId(resource.data.image_asset))) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['image_asset','edit_rev']);
+      allow update: if member() && resource.data.state == 'active' && validIdea(request.resource.data,id) && request.resource.data.edit_rev == resource.data.edit_rev + 1 && validImageChange(request.resource.data,resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['image_asset','image_cleanup','edit_rev']);
+      allow update: if member() && loreId(resource.data.image_cleanup) && request.resource.data.image_cleanup == null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['image_cleanup']);
       allow update: if muse() && resource.data.state != 'deleted' && validIdea(request.resource.data,id) && request.resource.data.edit_rev == resource.data.edit_rev + 1 && loreEdit(request.resource.data,resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['category','title','details','edit_rev','vote_round','review_changes']) && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['review_changes']) || validLoreReview(request.resource.data));
     }
     function loreIdea(id) { return getAfter(/databases/$(database)/documents/lore_ideas/$(id)).data; }

@@ -58,8 +58,8 @@ test('Cloudinary setup and image linking through the REST API under the actual F
  assert.equal(await owner.getVersioned('lore_image_settings','cloudinary'),null);
  const api=createAPI(st(n),{role:'nico',uid:'nico-uid'}),created=await api('/api/lore',{method:'POST',body:JSON.stringify({title:'Test image',details:'Contenu fictif',category:'world',rating:5})});assert.equal(created.status,201);const {id:ideaId}=await created.json();
  let role='nico';
- const image='22222222-2222-4222-8222-222222222222';
- const handler=loreImageHandler({authorize:req=>resolveImageMember(req,{storeForToken:t=>firestoreStore(t,{base:root})}),newId:()=>image,fetcher:async(url)=>url.endsWith('/ping')?Response.json({status:'ok'}):url.endsWith('/destroy')?Response.json({result:'ok'}):Response.json({public_id:'ivalis-atelier/lore/'+ideaId+'/'+image,type:'authenticated',format:'webp'})});
+ let image='22222222-2222-4222-8222-222222222222',failDestroy=false;
+ const handler=loreImageHandler({authorize:req=>resolveImageMember(req,{storeForToken:t=>firestoreStore(t,{base:root})}),newId:()=>image,fetcher:async(url)=>url.endsWith('/ping')?Response.json({status:'ok'}):url.endsWith('/destroy')?(failDestroy?Response.json({error:'temporary'},{status:502}):Response.json({result:'ok'})):Response.json({public_id:'ivalis-atelier/lore/'+ideaId+'/'+image,type:'authenticated',format:'webp'})});
  const call=(path,method='GET',body)=>handler(new Request('https://worker.test/api/lore-image/'+path,{method,headers:{Origin:'https://listang64.github.io',Authorization:'Bearer '+tokens[role]},...(body?{body}:{})}),{MCP_MASTER_KEY:'ab'.repeat(32)});
  const config={cloud:'test-at-atelier',key:'123456789012',secret:'fictional-secret-123456'};
  const r=await call('config','POST',JSON.stringify(config));assert.equal(r.status,200,await r.clone().text());
@@ -73,8 +73,13 @@ test('Cloudinary setup and image linking through the REST API under the actual F
  const upload=await call(ideaId+'?rev='+old.data.edit_rev,'POST',new Uint8Array([255,216,255,...Array(20).fill(0)]));assert.equal(upload.status,201,await upload.clone().text());
  const next=await ben.getVersioned('lore_ideas',ideaId);
  assert.equal(next.data.image_asset,image);assert.equal(next.data.vote_round,old.data.vote_round);assert.equal(next.data.edit_rev,old.data.edit_rev+1);
- role='outside';assert.equal((await call(ideaId+'?rev='+next.data.edit_rev+'&asset='+image,'DELETE')).status,403);
- role='ben';const removed=await call(ideaId+'?rev='+next.data.edit_rev+'&asset='+image,'DELETE');assert.equal(removed.status,200,await removed.clone().text());assert.deepEqual(await removed.json(),{removed:true,cloudDeleted:true});
- assert.deepEqual((await ben.getVersioned('lore_ideas',ideaId)).data,{...next.data,image_asset:null,edit_rev:next.data.edit_rev+1});
+ const firstImage=image;image=crypto.randomUUID();failDestroy=true;
+ const replacement=await call(ideaId+'?rev='+next.data.edit_rev,'POST',new Uint8Array([255,216,255,...Array(20).fill(0)]));assert.equal(replacement.status,201,await replacement.clone().text());assert.equal((await replacement.json()).cloudDeleted,false);
+ const pending=await ben.getVersioned('lore_ideas',ideaId);assert.equal(pending.data.image_asset,image);assert.equal(pending.data.image_cleanup,firstImage);assert.equal(pending.data.vote_round,old.data.vote_round);
+ failDestroy=false;assert.deepEqual(await (await call(ideaId+'?cleanup=1','POST')).json(),{cloudDeleted:true});
+ const clean=await ben.getVersioned('lore_ideas',ideaId);assert.equal(clean.data.image_cleanup,null);assert.equal(clean.data.edit_rev,pending.data.edit_rev);
+ role='outside';assert.equal((await call(ideaId+'?rev='+clean.data.edit_rev+'&asset='+image,'DELETE')).status,403);
+ role='ben';const removed=await call(ideaId+'?rev='+clean.data.edit_rev+'&asset='+image,'DELETE');assert.equal(removed.status,200,await removed.clone().text());assert.deepEqual(await removed.json(),{removed:true,cloudDeleted:true});
+ assert.deepEqual((await ben.getVersioned('lore_ideas',ideaId)).data,{...clean.data,image_asset:null,edit_rev:clean.data.edit_rev+1});
 
 });

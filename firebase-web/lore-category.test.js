@@ -146,3 +146,11 @@ test('review rendering preserves plain text and accents without marking unchange
  assert.equal(pendingLoreReview({...next,vote_round:1,review_changes},'nico',4),null);
  assert.equal(pendingLoreReview({...next,vote_round:1,review_changes},'ben',null),null);
 });
+
+test('Lore prompt preserves the complete idea text and Ivalis visual style',async()=>{
+ const {loreImagePrompt,ivalisVisualStyle}=await import('./lore-prompt.js');
+ const idea={title:'Terres givrées',details:'Climat rude.\n- Hiver très long.'};
+ const prompt=loreImagePrompt(idea);
+ assert.ok(prompt.includes(idea.title+'\n\n'+idea.details));
+ assert.ok(prompt.endsWith(ivalisVisualStyle));assert.ok(prompt.includes("Jamais d'armure de plates médiévale"));assert.ok(prompt.includes('Aucun texte, titre, logo ou inscription.'));
+});

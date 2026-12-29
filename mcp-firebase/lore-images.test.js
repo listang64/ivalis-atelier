@@ -5,12 +5,13 @@ const id='11111111-1111-4111-8111-111111111111',asset='22222222-2222-4222-8222-2
 const idea={id,state:'active',edit_rev:2,vote_round:3,details:'une idée',title:'Khatarn'};
 const rows=new Map([['lore_ideas/'+id,idea]]);
 const store={get:async(c,i)=>rows.get(c+'/'+i),getVersioned:async(c,i)=>rows.has(c+'/'+i)?{data:rows.get(c+'/'+i),updateTime:'test-version'}:null,compareAndSet:async(c,i,v,version)=>{assert.equal(version,rows.has(c+'/'+i)?'test-version':undefined);rows.set(c+'/'+i,v);}};
-let cloudCalls=[],role='nico';
+let cloudCalls=[],role='nico',nextAsset=asset,failDestroy=false;
 const config={cloud:'test-at-atelier',key:'123456789012',secret:'fictional-secret-123456'};
-const handler=loreImageHandler({authorize:async request=>{if(request.headers.get('Authorization')!=='Bearer TEST')throw Object.assign(Error('Refus'),{public:true,status:403});return{store,role};},newId:()=>asset,fetcher:async(url,options)=>{
+const handler=loreImageHandler({authorize:async request=>{if(request.headers.get('Authorization')!=='Bearer TEST')throw Object.assign(Error('Refus'),{public:true,status:403});return{store,role};},newId:()=>nextAsset,fetcher:async(url,options)=>{
  cloudCalls.push({url,options});
  if(url.endsWith('/ping'))return Response.json({status:'ok'});
- if(url.endsWith('/upload'))return Response.json({public_id:'ivalis-atelier/lore/'+id+'/'+asset,type:'authenticated',format:'webp'});
+ if(url.endsWith('/upload'))return Response.json({public_id:options.body.get('public_id'),type:'authenticated',format:'webp'});
+ if(url.endsWith('/destroy')&&failDestroy)return Response.json({error:'temporary'},{status:502});
  if(url.includes('/image/authenticated/'))return new Response(new Uint8Array([82,73,70,70]),{headers:{'Content-Type':'image/webp'}});
  return Response.json({result:'ok'});
 }});
@@ -28,7 +29,7 @@ test('upload validates file and revision then attaches private image without res
  assert.equal((await call(id+'?rev=1','POST',new Uint8Array([255,216,255,...Array(20).fill(0)]))).status,409);
  assert.equal((await call(id+'?rev=2','POST',new Uint8Array([60,115,118,103]))).status,400);
  const r=await call(id+'?rev=2','POST',new Uint8Array([255,216,255,...Array(20).fill(0)]));assert.equal(r.status,201,await r.clone().text());
- assert.deepEqual(rows.get('lore_ideas/'+id),{...idea,image_asset:asset,edit_rev:3});
+ assert.deepEqual(rows.get('lore_ideas/'+id),{...idea,image_asset:asset,image_cleanup:null,edit_rev:3});
  const upload=cloudCalls.find(c=>c.url.endsWith('/upload'));assert.equal(upload.options.body.get('type'),'authenticated');assert.equal(upload.options.body.get('format'),'webp');assert.ok(upload.options.body.get('signature'));assert.equal(upload.options.body.get('api_key'),config.key);
  assert.equal((await call(id+'?size=thumb','GET',null,false)).status,403);
  const thumb=await call(id+'?size=thumb');assert.equal(thumb.status,200);assert.equal(thumb.headers.get('Cache-Control'),'private, no-store');assert.equal(thumb.headers.get('Content-Type'),'image/webp');
@@ -53,4 +54,29 @@ test('remove only the attached private asset after a fresh revision; preserve te
  assert.equal((await call(id+'?size=thumb')).status,404);
  assert.equal((await call(id+'?rev=3&asset='+asset,'DELETE')).status,409);
  assert.equal(destroys().length,1);
+});
+
+test('replacement removes the old file; provider failures retain the exact cleanup target until retry',async()=>{
+ const png=new Uint8Array([255,216,255,...Array(20).fill(0)]);
+ nextAsset=crypto.randomUUID();const first=nextAsset;
+ assert.equal((await call(id+'?rev=4','POST',png)).status,201);
+ nextAsset=crypto.randomUUID();const second=nextAsset;
+ const start=cloudCalls.length;
+ const r=await call(id+'?rev=5','POST',png);assert.equal(r.status,201,await r.clone().text());assert.equal((await r.json()).cloudDeleted,true);
+ assert.equal(rows.get('lore_ideas/'+id).image_cleanup,null);assert.equal(rows.get('lore_ideas/'+id).image_asset,second);
+ const deletion=cloudCalls.slice(start).find(x=>x.url.endsWith('/destroy'));
+ assert.equal(deletion.options.body.get('public_id'),'ivalis-atelier/lore/'+id+'/'+first);
+ nextAsset=crypto.randomUUID();const third=nextAsset;failDestroy=true;
+ const failed=await call(id+'?rev=6','POST',png);assert.equal(failed.status,201);assert.equal((await failed.json()).cloudDeleted,false);
+ assert.equal(rows.get('lore_ideas/'+id).image_asset,third);assert.equal(rows.get('lore_ideas/'+id).image_cleanup,second);
+ assert.equal((await call(id+'?cleanup=1','POST',undefined,false)).status,403);
+ assert.equal((await call(id+'?rev=7','POST',png)).status,503);
+ failDestroy=false;assert.deepEqual(await (await call(id+'?cleanup=1','POST')).json(),{cloudDeleted:true});
+ assert.equal(rows.get('lore_ideas/'+id).image_cleanup,null);assert.equal(rows.get('lore_ideas/'+id).edit_rev,7);
+ assert.equal(rows.get('lore_ideas/'+id).image_asset,third);
+ assert.equal(cloudCalls.filter(x=>x.url.endsWith('/destroy')).at(-1).options.body.get('public_id'),'ivalis-atelier/lore/'+id+'/'+second);
+ failDestroy=true;const deleted=await call(id+'?rev=7&asset='+third,'DELETE');assert.deepEqual(await deleted.json(),{removed:true,cloudDeleted:false});
+ assert.equal(rows.get('lore_ideas/'+id).image_cleanup,third);assert.equal(rows.get('lore_ideas/'+id).image_asset,null);
+ failDestroy=false;assert.deepEqual(await (await call(id+'?cleanup=1','POST')).json(),{cloudDeleted:true});
+ assert.equal(rows.get('lore_ideas/'+id).image_cleanup,null);
 });
