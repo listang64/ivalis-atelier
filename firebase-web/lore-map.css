@@ -272,15 +272,16 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 
 /* Creature portraits: shift the image itself downward inside an independent
    circular mask. The middle of the source now reaches the clear lower zone
-   instead of having its head hidden by the dark upper gradient. */
+   instead of having its head hidden by the dark upper gradient. The first
+   30% is transparent, covering the image’s leading edge at 24% by 6%. */
 .lore-tile[data-type=monsters]>.lore-creature-art-frame{
   position:absolute;display:block;inset:1px;overflow:hidden;border-radius:50%;
   z-index:1;pointer-events:none;
-  -webkit-mask-image:linear-gradient(to bottom,transparent 0%,transparent 32%,rgba(0,0,0,.32) 47%,rgba(0,0,0,.78) 65%,black 87%);
-  mask-image:linear-gradient(to bottom,transparent 0%,transparent 32%,rgba(0,0,0,.32) 47%,rgba(0,0,0,.78) 65%,black 87%);
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0%,transparent 30%,rgba(0,0,0,.025) 36%,rgba(0,0,0,.12) 43%,rgba(0,0,0,.28) 50%,rgba(0,0,0,.49) 57%,rgba(0,0,0,.70) 64%,rgba(0,0,0,.87) 71%,rgba(0,0,0,.97) 78%,black 86%);
+  mask-image:linear-gradient(to bottom,transparent 0%,transparent 30%,rgba(0,0,0,.025) 36%,rgba(0,0,0,.12) 43%,rgba(0,0,0,.28) 50%,rgba(0,0,0,.49) 57%,rgba(0,0,0,.70) 64%,rgba(0,0,0,.87) 71%,rgba(0,0,0,.97) 78%,black 86%);
 }
 .lore-creature-art-frame>.lore-tile-art{
   display:block;width:100%;height:100%;padding:0;object-fit:cover;
-  object-position:50% 20%;transform:translateY(32%);pointer-events:none;
+  object-position:50% 20%;transform:translateY(24%);pointer-events:none;
 }
 .lore-creature-art-frame>.lore-tile-art:not([src]){display:none}
