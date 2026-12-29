@@ -78,3 +78,15 @@ test('a large recursive archive moves 31 ideas in one authorised transaction',as
  let r=await action('archive');assert.equal(r.status,200,await r.clone().text());assert.equal((await r.json()).count,31);
  r=await action('restore');assert.equal(r.status,200,await r.clone().text());assert.equal((await r.json()).count,31);
 });
+
+test('place metadata is shared, boolean-only, and preserves votes under production-style rules',async()=>{
+ const r=await call(a,'/api/lore','POST',{category:'world',title:'Place flag',details:'Text',rating:5,is_place:true});assert.equal(r.status,201,await r.clone().text());
+ const id=(await r.json()).id,path='/api/lore/'+id;assert.equal((await call(c,path,'PATCH',{action:'vote',rating:3})).status,200);
+ let row=(await getDoc(doc(b,'lore_ideas',id))).data();assert.equal(row.is_place,true);
+ await assertFails(setDoc(doc(x,'lore_ideas',id),{...row,is_place:false,edit_rev:2}));
+ await assertFails(setDoc(doc(b,'lore_ideas',id),{...row,is_place:'true',edit_rev:2}));
+ const off=await call(c,path,'PUT',{title:'Place flag',details:'Text',rev:1,is_place:false,space_extra:true});assert.equal(off.status,200,await off.clone().text());
+ let idea=(await (await call(a,'/api/lore')).json()).ideas.find(i=>i.id===id);assert.equal(idea.is_place,false);assert.equal(idea.vote_count,2);assert.equal(idea.average,4);
+ const edit=await call(a,path,'PUT',{title:'Place flag updated',details:'Text',rev:2,is_place:true});assert.equal(edit.status,200,await edit.clone().text());
+ idea=(await (await call(c,'/api/lore')).json()).ideas.find(i=>i.id===id);assert.equal(idea.is_place,true);assert.equal(idea.vote_count,0);
+});

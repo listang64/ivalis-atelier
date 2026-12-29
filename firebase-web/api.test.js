@@ -86,3 +86,17 @@ test('explicit archive scopes keep only the chosen idea or transfer the complete
  rows=await read();assert.equal(p(root.id).state,'archived');assert.equal(p(child.id).state,'active');assert.equal(p(child.id).parent_id,null);assert.equal(p(grand.id).parent_id,child.id);assert.equal(p(great.id).parent_id,grand.id);
  res=await call(n,'/api/lore/'+root.id,'PATCH',await plan(root.id,'restore','single'));assert.equal(res.status,200);rows=await read();assert.equal(p(root.id).state,'active');assert.equal(p(child.id).parent_id,null);
 });
+
+test('place flag is optional, shared, reversible and does not reset votes or links',async()=>{
+ const p=await get(n,'/api/lore','POST',{category:'world',title:'Map place',details:'Text',rating:5,is_place:true});
+ const path='/api/lore/'+p.id;
+ await get(b,path,'PATCH',{action:'vote',rating:4});
+ const child=await get(n,'/api/lore','POST',{category:'world',title:'Child place',details:'',rating:4,parent_id:p.id});
+ let row=(await get(b,'/api/lore')).ideas.find(i=>i.id===p.id);assert.equal(row.is_place,true);assert.equal(row.vote_count,2);
+ const r=await get(b,path,'PUT',{title:'Map place',details:'Text',rev:1,is_place:false,space_extra:true});
+ assert.equal(r.changed,true);assert.equal(r.votes_reset,false);
+ let data=await get(n,'/api/lore');row=data.ideas.find(i=>i.id===p.id);assert.equal(row.is_place,false);assert.equal(row.vote_count,2);assert.equal(row.space_extra,true);assert.equal(data.ideas.find(i=>i.id===child.id).parent_id,p.id);
+ assert.equal((await call(n,path,'PUT',{title:'Map place',details:'Text',rev:2,is_place:'true'})).status,400);
+ await get(n,path,'PUT',{title:'Map place updated',details:'Text',rev:2,is_place:true});
+ row=(await get(b,'/api/lore')).ideas.find(i=>i.id===p.id);assert.equal(row.is_place,true);assert.equal(row.vote_count,0);
+});

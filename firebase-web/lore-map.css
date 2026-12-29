@@ -297,3 +297,12 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
  #loreTree.lore-fullscreen .lore-compact-filters .lore-icon-filter{width:39px;height:39px;min-height:39px;padding:7px}
  #loreTree.lore-fullscreen .lore-compact-filters .lore-search-chip{flex:0 1 auto;max-width:calc(100% - 180px);min-height:39px;padding:.4rem .42rem}
 }
+
+/* A place is metadata, not a new map category. Preserve the existing
+   geometry, vote colours and pending-vote animation. */
+#loreForm .lore-place-option{display:flex;align-items:center;gap:10px;min-height:44px;width:fit-content;padding:6px 0;cursor:pointer}
+#loreForm .lore-place-option input{flex:none;width:20px;height:20px;margin:0;accent-color:#b4a1ff}
+#loreTree .lore-tile.lore-place:not([data-type=characters]){border-color:transparent}
+.lore-tile.lore-place .lore-outline{z-index:4}
+.lore-tile.lore-place .lore-outline rect,.lore-tile.lore-place .lore-outline circle,.lore-tile.lore-place .lore-hexagon-outline polygon{stroke-width:2.4;stroke-dasharray:3 5;stroke-linecap:round}
+.lore-tile.lore-place:not(.lore-awaiting) .lore-outline rect{animation:none}
