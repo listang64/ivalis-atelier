@@ -1,5 +1,5 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>Ivalis · Atelier</title><meta name="atelier-release" content="3f8425099f8113065e3f"><meta name="theme-color" content="#10101b"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ivalis Atelier"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png"><link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">  <script type="module" crossorigin src="./assets/index-CvlURVPU.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CLR0rbTv.css">
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>Ivalis · Atelier</title><meta name="atelier-release" content="cc6926cb921c6c24ff5f"><meta name="theme-color" content="#10101b"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ivalis Atelier"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png"><link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">  <script type="module" crossorigin src="./assets/index-CvTiVjrD.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DLknJrrb.css">
 </head><body><section id="accessGate" aria-label="Connexion Ivalis Atelier"><div><p class="eyebrow">IVALIS / ATELIER</p><h1>Ton atelier de développement</h1><p id="accessStatus" role="status">Vérification de la connexion…</p><button id="accessLogin" class="primary" hidden>Se connecter avec Google</button><button id="accessOther" hidden>Choisir un autre compte</button></div></section><div id="privateApp" hidden>
 <header class="bar"><a class="brand" href="./" aria-label="Ivalis · Atelier"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 37 12v16L20 38 3 28V12Z M20 8l11 6-11 17-11-17z M20 8v23"/></svg><span>IVALIS <b>/</b> ATELIER</span></a>
 <nav class="sections" aria-label="Sections de l’atelier"><a href="#tableau" id="boardNav" aria-current="page">Tableau</a><a href="#actu" id="newsNav">Actu IA</a><a href="#prompts" id="promptsNav">Prompts</a><a href="#lore" id="loreNav">LORE</a><a href="#patch-note" id="patchNav">Patch note</a></nav>
@@ -86,7 +86,22 @@
     <div class="actions"><button id="loreSubmit" class="primary" type="submit">Ajouter l’idée</button></div>
   </form>
 </dialog>
-<dialog id="loreDetail" aria-labelledby="loreDetailTitle"><header><p class="eyebrow" id="loreDetailKicker">LORE</p><button id="loreDetailClose" type="button" aria-label="Fermer">×</button></header><div id="loreDetailBody"></div><p id="loreDetailStatus" role="status"></p></dialog>
+<dialog id="loreDetail" aria-labelledby="loreDetailTitle">
+  <header class="lore-detail-top">
+    <div class="lore-detail-meta"><p class="eyebrow" id="loreDetailKicker">LORE</p><p id="loreDetailAuthor" class="lore-byline"></p></div>
+    <div class="lore-detail-tools">
+      <button id="loreDetailEdit" type="button" class="lore-detail-icon" aria-label="Modifier l’idée" title="Modifier l’idée"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5c-1.6-1.6-5.8-.2-8.5 2.5L5 13l-2 8 8-2 7-7c2.7-2.7 4.1-6.9 2.5-8.5Z"/><path d="m3 21 9-9m-5 5 5 .3m0-5.3.4-5.2"/></svg></button>
+      <button id="loreDetailSettings" type="button" class="lore-detail-icon" aria-label="Réglages de l’idée" title="Réglages de l’idée" aria-haspopup="dialog" aria-controls="loreIdeaSettings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4l.5 2.4 2 .9 2.1-1.3 2.4 2.4-1.3 2.1.9 2L22 12v2l-2.4.5-.9 2 1.3 2.1-2.4 2.4-2.1-1.3-2 .9L14 23h-4l-.5-2.4-2-.9L5.4 21 3 18.6l1.3-2.1-.9-2L1 14v-2l2.4-.5.9-2L3 7.4 5.4 5l2.1 1.3 2-.9z" transform="translate(0 -1) scale(1 .96)"/><circle cx="11.5" cy="11.5" r="3.3"/></svg></button>
+      <button id="loreDetailClose" type="button" class="lore-detail-icon" aria-label="Fermer">×</button>
+    </div>
+  </header>
+  <div id="loreDetailScroll"><div id="loreDetailBody"></div></div>
+  <section id="loreDetailFooter" class="lore-detail-footer" aria-label="Vote et actions">
+    <div id="loreDetailVote"></div>
+    <div id="loreDetailActions" class="lore-detail-actions"></div>
+    <p id="loreDetailStatus" role="status"></p>
+  </section>
+</dialog>
 <dialog id="qDialog" aria-labelledby="qTitle">
   <header><div><p class="eyebrow" id="qKicker"></p><h2 id="qTitle"></h2></div><button id="qClose" type="button" aria-label="Fermer">×</button></header>
   <div id="qBody"></div>
