@@ -269,3 +269,18 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 .lore-tile[data-type=monsters] .lore-outline circle,.lore-tile[data-type=characters] .lore-hexagon-outline polygon{stroke:var(--lore-outline-tone)}
 .lore-tile[data-type=monsters][data-tone=top]{box-shadow:inset 0 0 12px color-mix(in srgb,var(--lore-outline-tone) 10%,transparent),0 0 16px color-mix(in srgb,var(--lore-outline-tone) 19%,transparent)}
 .lore-tile[data-type=monsters]:hover:not(.lore-awaiting){box-shadow:0 0 25px color-mix(in srgb,var(--lore-outline-tone) 20%,transparent)}
+
+/* Creature portraits: shift the image itself downward inside an independent
+   circular mask. The middle of the source now reaches the clear lower zone
+   instead of having its head hidden by the dark upper gradient. */
+.lore-tile[data-type=monsters]>.lore-creature-art-frame{
+  position:absolute;display:block;inset:1px;overflow:hidden;border-radius:50%;
+  z-index:1;pointer-events:none;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0%,transparent 32%,rgba(0,0,0,.32) 47%,rgba(0,0,0,.78) 65%,black 87%);
+  mask-image:linear-gradient(to bottom,transparent 0%,transparent 32%,rgba(0,0,0,.32) 47%,rgba(0,0,0,.78) 65%,black 87%);
+}
+.lore-creature-art-frame>.lore-tile-art{
+  display:block;width:100%;height:100%;padding:0;object-fit:cover;
+  object-position:50% 20%;transform:translateY(32%);pointer-events:none;
+}
+.lore-creature-art-frame>.lore-tile-art:not([src]){display:none}
