@@ -2,7 +2,10 @@ import {sameLoreGroup,loreTileDimensions} from './lore-types.js';
 // Balanced constellation layout. A connected component gets one central hub;
 // the neighbours form regular, score-ranked rings and subbranches spread outward.
 export const tileWidth=224,tileHeight=180;
-const pad=42,gap=38,protectedRadius=510,TAU=Math.PI*2,clusterGap=100;
+const pad=42,gap=38,protectedRadius=510,TAU=Math.PI*2;
+// Independent constellations keep a clearly visible corridor of empty space.
+// This affects only packing between components, never their internal geometry.
+const clusterGap=320;
 const stable=(a,b)=>a.created_at-b.created_at||a.id.localeCompare(b.id);
 const rated=(a,b)=>b.average-a.average||b.vote_count-a.vote_count||stable(a,b);
 const pair=(a,b)=>[a,b].sort().join('_');

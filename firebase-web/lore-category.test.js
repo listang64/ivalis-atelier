@@ -154,3 +154,26 @@ test('Lore prompt preserves the complete idea text and Ivalis visual style',asyn
  assert.ok(prompt.includes(idea.title+'\n\n'+idea.details));
  assert.ok(prompt.endsWith(ivalisVisualStyle));assert.ok(prompt.includes("Jamais d'armure de plates médiévale"));assert.ok(prompt.includes('Aucun texte, titre, logo ou inscription.'));
 });
+
+test('independent groups have a visible clearance without stretching their own links',()=>{
+ const base={category:'world',state:'active',vote_count:1,average:3};
+ const main=[{...base,id:'root',title:'IVALIS',created_at:1},...Array.from({length:11},(_,i)=>({...base,id:'region'+i,parent_id:'root',created_at:2+i})),...Array.from({length:4},(_,i)=>({...base,id:'site'+i,parent_id:'region0',created_at:13+i,category:i===0?'monsters':'world'}))];
+ const separate=[{...base,id:'past',title:'Un passé',created_at:20},{...base,id:'person',category:'characters',parent_id:'past',created_at:21}];
+ const single=[{...base,id:'independent',created_at:22}];
+ const sets=[main,separate,single],bounds=boxes=>({left:Math.min(...boxes.map(b=>b.x)),right:Math.max(...boxes.map(b=>b.x+tileWidth)),top:Math.min(...boxes.map(b=>b.y)),bottom:Math.max(...boxes.map(b=>b.y+tileHeight))});
+ for(const aspect of [1.5,.65,2.1]){
+  const layout=layoutLore(sets.flat(),[],{aspect}),pos=new Map(layout.boxes.map(b=>[b.idea.id,b]));
+  const rectangles=sets.map(s=>bounds(s.map(i=>pos.get(i.id))));
+  for(let i=0;i<rectangles.length;i++)for(let j=i+1;j<rectangles.length;j++){
+   const a=rectangles[i],b=rectangles[j];assert.ok(Math.max(b.left-a.right,a.left-b.right,b.top-a.bottom,a.top-b.bottom)>=319.99,'Independent components need an empty corridor');
+  }
+  for(const s of sets){
+   const isolated=layoutLore(s,[],{aspect}),first=isolated.boxes[0],combined=pos.get(first.idea.id);
+   for(const b of isolated.boxes){const p=pos.get(b.idea.id);assert.ok(Math.abs((p.x-combined.x)-(b.x-first.x))<.001);assert.ok(Math.abs((p.y-combined.y)-(b.y-first.y))<.001);}
+  }
+  assert.equal(layout.links.length,main.length-1+separate.length-1);
+  assert.ok(Math.abs(pos.get('root').x+tileWidth/2-layout.width/2)<.01);
+  assert.ok(Math.abs(pos.get('root').y+tileHeight/2-layout.height/2)<.01);
+  for(let i=0;i<layout.links.length;i++)for(let j=i+1;j<layout.links.length;j++){const a=layout.links[i],b=layout.links[j];assert.equal(straightEdgesCross(a.from,a.to,b.from,b.to),false);}
+ }
+});
