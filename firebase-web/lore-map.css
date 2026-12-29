@@ -220,3 +220,39 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
    row uses the whole width, so even the three controls fit together. */
 @media(max-width:600px){#loreTree.lore-fullscreen .lore-map-navigation .lore-type-filters{margin-left:-54px;width:calc(100% + 54px);max-width:calc(100% + 54px);justify-content:center}}
 @media(max-width:360px){#loreTree.lore-fullscreen .lore-type-filter{font-size:.75rem;padding:.38rem .35rem;gap:.22rem}#loreTree.lore-fullscreen .lore-map-navigation .lore-type-filters{justify-content:flex-start}}
+
+/* Illustrated atlas cards. The image is a decorative, bottom-weighted layer;
+   typography, votes, existing silhouettes and graph geometry remain intact. */
+.lore-tile{
+  --lore-card-base:linear-gradient(155deg,color-mix(in srgb,var(--lore-tone) 7%,#111c27),#10131c 78%);
+  isolation:isolate;background:var(--lore-card-base);
+  box-shadow:inset 0 0 0 1px #ffffff08,0 6px 20px #05070c88;
+}
+.lore-tile[data-type=characters]{background:var(--lore-card-base);box-shadow:none}
+.lore-tile .lore-diamond-outline polygon,.lore-tile[data-type=characters]:hover .lore-diamond-outline polygon{fill:none}
+.lore-tile[data-tone=top]:not([data-type=characters]){
+  box-shadow:inset 0 0 12px color-mix(in srgb,var(--lore-tone) 10%,transparent),0 0 16px color-mix(in srgb,var(--lore-tone) 19%,transparent);
+}
+.lore-tile .lore-tile-title{font-family:Georgia,'Times New Roman',serif;font-weight:700;letter-spacing:.005em}
+.lore-tile[data-type]>.lore-tile-top,.lore-tile[data-type]>.lore-tile-title,.lore-tile[data-type]>.lore-vote-count{
+  position:relative;z-index:3;text-shadow:0 1px 3px #070a11,0 0 6px #080b12;
+}
+.lore-tile .lore-score{background:#101820dc}
+.lore-tile.lore-with-photo>.lore-tile-art{
+  position:absolute;display:block;inset:1px;width:calc(100% - 2px);height:calc(100% - 2px);
+  object-fit:cover;object-position:center 70%;border-radius:inherit;pointer-events:none;z-index:1;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0%,transparent 29%,rgba(0,0,0,.13) 49%,rgba(0,0,0,.5) 74%,rgba(0,0,0,.98) 100%);
+  mask-image:linear-gradient(to bottom,transparent 0%,transparent 29%,rgba(0,0,0,.13) 49%,rgba(0,0,0,.5) 74%,rgba(0,0,0,.98) 100%);
+}
+.lore-tile.lore-with-photo>.lore-tile-art:not([src]){display:none}
+.lore-tile.lore-with-photo:not([data-type=monsters],[data-type=characters]){justify-content:flex-start;gap:6px}
+.lore-tile.lore-with-photo .lore-vote-count{color:#ddd9e6}
+.lore-tile.lore-awaiting.lore-with-photo .lore-vote-count{color:var(--lore-tone)}
+.lore-tile.lore-with-photo:is([data-type=monsters],[data-type=characters])>.lore-tile-art{
+  object-position:center 62%;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0%,transparent 24%,rgba(0,0,0,.12) 45%,rgba(0,0,0,.67) 70%,black 100%);
+  mask-image:linear-gradient(to bottom,transparent 0%,transparent 24%,rgba(0,0,0,.12) 45%,rgba(0,0,0,.67) 70%,black 100%);
+}
+.lore-tile.lore-awaiting::after{z-index:2}
+.lore-tile.lore-awaiting .lore-tile-top,.lore-tile.lore-awaiting .lore-tile-title,.lore-tile.lore-awaiting .lore-vote-count{z-index:3}
+.lore-tile .lore-diamond-outline,.lore-tile.lore-awaiting .lore-outline{z-index:4}
