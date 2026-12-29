@@ -225,3 +225,14 @@ test('focus branches exclude every ancestor and unrelated idea; breadcrumbs incl
  assert.deepEqual(loreBranch(ideas,'person').map(i=>i.id),['person']);
  const css=readFileSync(new URL('./lore-map.css',import.meta.url),'utf8');assert.match(css,/lore-map-visibility\.lore-map-hidden\{opacity:0!important;visibility:hidden;pointer-events:none!important;transition:opacity \.24s/);assert.match(css,/lore-fullscreen \.lore-map-navigation \.lore-type-filters\{display:flex/);
 });
+
+test('character hexagon wires meet the six straight sides at the correct ports',()=>{
+ const from={idea:{id:'hex',category:'characters'},x:0,y:0};
+ for(const [dx,dy] of [[500,0],[0,500],[500,500],[-500,200],[125,-500]]){
+  const to={idea:{id:'rect',category:'world'},x:dx,y:dy};
+  const [x,y]=wirePath(from,to).match(/[-+]?(?:\d*\.)?\d+(?:e[-+]?\d+)?/gi).map(Number);
+  const px=Math.abs(x-tileWidth/2),py=Math.abs(y-tileHeight/2);
+  assert.ok(Math.abs(Math.max(py/90,px/112+py/180)-1)<1e-8);
+  assert.ok(Math.abs((x-tileWidth/2)*dy-(y-tileHeight/2)*dx)<1e-7);
+ }
+});

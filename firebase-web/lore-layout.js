@@ -233,7 +233,7 @@ export function layoutLore(ideas,relations=[],{aspect,scaleParents=true}={}){
 // Placement, not a bent wire, is responsible for making room.
 export function wirePath(from,to){
  const center=b=>({x:b.x+tileWidth/2,y:b.y+tileHeight/2}),a=center(from),b=center(to);
- const port=(p,q,box)=>{const dx=q.x-p.x,dy=q.y-p.y,{w,h,shape}=loreTileDimensions(box.idea.category),s=scale(box);const t=s*(shape==='circle'?w/2/Math.hypot(dx,dy):shape==='diamond'?1/(Math.abs(dx)/(w/2)+Math.abs(dy)/(h/2)):Math.min(w/2/Math.abs(dx),h/2/Math.abs(dy)));return {x:p.x+dx*t,y:p.y+dy*t};};
+ const port=(p,q,box)=>{const dx=q.x-p.x,dy=q.y-p.y,{w,h,shape}=loreTileDimensions(box.idea.category),s=scale(box);const t=s*(shape==='circle'?w/2/Math.hypot(dx,dy):shape==='hexagon'?Math.min(h/2/Math.abs(dy),1/(Math.abs(dx)/(w/2)+Math.abs(dy)/h)):Math.min(w/2/Math.abs(dx),h/2/Math.abs(dy)));return {x:p.x+dx*t,y:p.y+dy*t};};
  const p=port(a,b,from),q=port(b,a,to);
  return `M${p.x} ${p.y} L${q.x} ${q.y}`;
 }

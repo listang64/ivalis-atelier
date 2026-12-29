@@ -14,9 +14,9 @@
 /* Focus the idea dialog on the content, not a duplicate list of the graph. */
 #loreDialog,#loreDetail{width:min(94vw,740px)}#loreForm textarea[name="details"]{min-height:clamp(190px,32dvh,360px);line-height:1.55;padding:.8rem}#loreDetail .lore-details{font-size:1rem;line-height:1.65;overflow-wrap:anywhere;white-space:pre-wrap;margin:1rem 0}#loreDialog:has(.lore-rating[hidden]) #loreForm textarea[name="details"]{min-height:clamp(230px,40dvh,430px)}
 #loreForm .actions{position:sticky;bottom:0;z-index:1;background:#151626;padding:.5rem 0 .1rem}
-/* One world map: rectangles, round monsters and diamond-shaped characters. */
-.lore-type-filters{display:flex;flex-wrap:wrap;gap:.45rem;margin:0 0 .65rem}.lore-type-filter{display:flex;align-items:center;gap:.45rem;min-height:44px;background:#1a1725;border-color:#514461;color:var(--muted);font-size:.875rem;opacity:.65}.lore-type-filter.active{border-color:#b4a1ff;color:#f5efff;background:#382b51;opacity:1}.lore-filter-icon{width:18px;height:13px;border:1.6px solid currentColor;border-radius:4px;display:inline-block;flex:none}.lore-filter-icon[data-type=monsters]{width:15px;height:15px;border-radius:50%}.lore-filter-icon[data-type=characters]{width:13px;height:13px;border-radius:1px;transform:rotate(45deg);margin:0 2px}
-.lore-tile[data-type=monsters]{border-radius:50%;padding:17px 11px;justify-content:center;gap:7px;text-align:center;align-items:stretch}.lore-tile[data-type=characters]{border:0;background:none;box-shadow:none;padding:38px 41px;justify-content:center;gap:5px;text-align:center;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);align-items:stretch}.lore-tile[data-type=characters] .lore-title{max-width:145px}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-tile-top{justify-content:center;gap:5px}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-byline,.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-score{font-size:.72rem}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-tile-title{font-size:.9rem;max-width:100%;margin-inline:auto}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-vote-count{font-size:.7rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lore-diamond-outline{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.lore-diamond-outline polygon{fill:color-mix(in srgb,var(--lore-tone) 13%,#1a1628);stroke:var(--lore-tone);stroke-width:1.6;stroke-linejoin:round}.lore-tile[data-type=characters]>:not(svg){position:relative;z-index:1}.lore-tile.lore-awaiting .lore-diamond-outline polygon,.lore-tile.lore-awaiting .lore-outline circle{stroke-dasharray:3 5;stroke-linecap:round;animation:lore-dashes .8s linear infinite}.lore-outline circle{fill:none;stroke:var(--lore-tone);stroke-width:1.6}.lore-tile[data-type=characters]:hover .lore-diamond-outline polygon{fill:color-mix(in srgb,var(--lore-tone) 24%,#1a1628)}.lore-tile[data-type=characters]:focus-visible .lore-diamond-outline polygon{stroke:#fff;stroke-width:3}.lore-tile[data-type=monsters] .lore-outline{border-radius:50%}.lore-tile[data-type=characters] .lore-tile-top{padding:0 6px}.lore-tile[data-type=characters] .lore-vote-count{max-width:108px;align-self:center}
+/* One world map: rectangles, round monsters and hexagonal characters. */
+.lore-type-filters{display:flex;flex-wrap:wrap;gap:.45rem;margin:0 0 .65rem}.lore-type-filter{display:flex;align-items:center;gap:.45rem;min-height:44px;background:#1a1725;border-color:#514461;color:var(--muted);font-size:.875rem;opacity:.65}.lore-type-filter.active{border-color:#b4a1ff;color:#f5efff;background:#382b51;opacity:1}.lore-filter-icon{width:18px;height:13px;border:1.6px solid currentColor;border-radius:4px;display:inline-block;flex:none}.lore-filter-icon[data-type=monsters]{width:15px;height:15px;border-radius:50%}.lore-filter-icon[data-type=characters]{width:17px;height:15px;border:0;border-radius:0;transform:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;margin:0}
+.lore-tile[data-type=monsters]{border-radius:50%;padding:17px 11px;justify-content:center;gap:7px;text-align:center;align-items:stretch}.lore-tile[data-type=characters]{border:0;background:none;box-shadow:none;padding:38px 41px;justify-content:center;gap:5px;text-align:center;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);align-items:stretch}.lore-tile[data-type=characters] .lore-title{max-width:145px}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-tile-top{justify-content:center;gap:5px}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-byline,.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-score{font-size:.72rem}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-tile-title{font-size:.9rem;max-width:100%;margin-inline:auto}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-vote-count{font-size:.7rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lore-hexagon-outline{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.lore-hexagon-outline polygon{fill:color-mix(in srgb,var(--lore-tone) 13%,#1a1628);stroke:var(--lore-tone);stroke-width:1.6;stroke-linejoin:round}.lore-tile[data-type=characters]>:not(svg){position:relative;z-index:1}.lore-tile.lore-awaiting .lore-hexagon-outline polygon,.lore-tile.lore-awaiting .lore-outline circle{stroke-dasharray:3 5;stroke-linecap:round;animation:lore-dashes .8s linear infinite}.lore-outline circle{fill:none;stroke:var(--lore-tone);stroke-width:1.6}.lore-tile[data-type=characters]:hover .lore-hexagon-outline polygon{fill:color-mix(in srgb,var(--lore-tone) 24%,#1a1628)}.lore-tile[data-type=characters]:focus-visible .lore-hexagon-outline polygon{stroke-width:3}.lore-tile[data-type=monsters] .lore-outline{border-radius:50%}.lore-tile[data-type=characters] .lore-tile-top{padding:0 6px}.lore-tile[data-type=characters] .lore-vote-count{max-width:108px;align-self:center}
 @media(max-width:600px){.lore-type-filters{gap:.3rem}.lore-type-filter{padding:.45rem .48rem;font-size:.78rem;gap:.3rem}.lore-map-open .lore-map-canvas{height:clamp(300px,calc(100dvh - 365px),680px)}}
 .lore-spacing-option{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;padding:.4rem 0}.lore-space-toggle{min-height:44px;background:#1e1a2c;color:#cfc4e5;border-color:#514461;font-size:.875rem;flex:none}.lore-space-toggle::after{content:' · désactivé';color:var(--muted);font-size:.76rem}.lore-space-toggle.active{background:#382b51;color:#f6eeff;border-color:#b4a1ff}.lore-space-toggle.active::after{content:' · activé';color:#d8caff}.lore-spacing-option small{color:var(--muted);font-size:.78rem;line-height:1.35;flex:1;min-width:120px}
 
@@ -35,11 +35,11 @@
 }
 .lore-tile.lore-awaiting>:not(svg){position:relative;z-index:2}
 .lore-tile.lore-awaiting .lore-outline{z-index:3}
-.lore-tile.lore-awaiting[data-type=characters]::after{clip-path:polygon(50% 1%,99% 50%,50% 99%,1% 50%)}
+.lore-tile.lore-awaiting[data-type=characters]::after{clip-path:polygon(25% 1%,75% 1%,99% 50%,75% 99%,25% 99%,1% 50%)}
 @keyframes lore-vote-pulse{0%,100%{opacity:.12}50%{opacity:.42}}
 @media(prefers-reduced-motion:reduce){
   .lore-tile.lore-awaiting::after{animation:none;opacity:.25}
-  .lore-tile.lore-awaiting .lore-diamond-outline polygon,.lore-tile.lore-awaiting .lore-outline circle{animation:none}
+  .lore-tile.lore-awaiting .lore-hexagon-outline polygon,.lore-tile.lore-awaiting .lore-outline circle{animation:none}
 }
 
 /* App-level full screen also works on iPhone/iPad where native element
@@ -229,7 +229,7 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
   box-shadow:inset 0 0 0 1px #ffffff08,0 6px 20px #05070c88;
 }
 .lore-tile[data-type=characters]{background:var(--lore-card-base);box-shadow:none}
-.lore-tile .lore-diamond-outline polygon,.lore-tile[data-type=characters]:hover .lore-diamond-outline polygon{fill:none}
+.lore-tile .lore-hexagon-outline polygon,.lore-tile[data-type=characters]:hover .lore-hexagon-outline polygon{fill:none}
 .lore-tile[data-tone=top]:not([data-type=characters]){
   box-shadow:inset 0 0 12px color-mix(in srgb,var(--lore-tone) 10%,transparent),0 0 16px color-mix(in srgb,var(--lore-tone) 19%,transparent);
 }
@@ -255,9 +255,17 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 }
 .lore-tile.lore-awaiting::after{z-index:2}
 .lore-tile.lore-awaiting .lore-tile-top,.lore-tile.lore-awaiting .lore-tile-title,.lore-tile.lore-awaiting .lore-vote-count{z-index:3}
-.lore-tile .lore-diamond-outline,.lore-tile.lore-awaiting .lore-outline{z-index:4}
+.lore-tile .lore-hexagon-outline,.lore-tile.lore-awaiting .lore-outline{z-index:4}
 
 /* Move the image within its fixed, faded frame, so the central subject sits
    below the darkest part of the mask, without changing node dimensions. */
 .lore-tile.lore-with-photo[data-type=characters]>.lore-tile-art{padding-top:32px}
 #loreTree .lore-map-visibility.lore-spotlight-dim{filter:brightness(.5)}
+
+/* Type-specific outlines are fixed; the score pill still uses the vote tone. */
+.lore-tile[data-type=characters]{--lore-outline-tone:#b29aef}
+.lore-tile[data-type=monsters]{--lore-outline-tone:#b78660}
+.lore-tile[data-type=monsters]:not(.lore-awaiting),.lore-tile[data-type=monsters]:not(.lore-awaiting):hover{border-color:var(--lore-outline-tone)}
+.lore-tile[data-type=monsters] .lore-outline circle,.lore-tile[data-type=characters] .lore-hexagon-outline polygon{stroke:var(--lore-outline-tone)}
+.lore-tile[data-type=monsters][data-tone=top]{box-shadow:inset 0 0 12px color-mix(in srgb,var(--lore-outline-tone) 10%,transparent),0 0 16px color-mix(in srgb,var(--lore-outline-tone) 19%,transparent)}
+.lore-tile[data-type=monsters]:hover:not(.lore-awaiting){box-shadow:0 0 25px color-mix(in srgb,var(--lore-outline-tone) 20%,transparent)}
