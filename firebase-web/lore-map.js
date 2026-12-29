@@ -40,7 +40,7 @@ function mountLore(){
  detail.addEventListener('close',releaseThumb);
  function illustration(i){releaseThumb();const seq=thumbSequence,block=el('section',null,'lore-illustration'),label=el('h3','Illustration');block.append(label);
   if(i.image_asset){const preview=button('',()=>void showLarge(i),'lore-image-preview'),img=el('img');img.alt='Illustration de '+i.title;img.hidden=true;const info=el('span','Chargement de l’illustration…','lore-image-preview-label');preview.setAttribute('aria-label','Agrandir l’illustration');preview.append(img,info);block.append(preview);void(async()=>{try{const blob=await (await imageRequest(i.id+'?size=thumb')).blob();if(seq!==thumbSequence)return;thumbnailURL=URL.createObjectURL(blob);img.src=thumbnailURL;img.hidden=false;info.textContent='Agrandir ↗';}catch(e){if(seq===thumbSequence)info.textContent='Aperçu indisponible · Réessayer';}})();}
-  if(i.state==='active'){const picker=el('input');picker.type='file';picker.accept='image/*';picker.hidden=true;const choose=button(i.image_asset?'↻ Remplacer l’image':'＋ Ajouter une image',()=>picker.click(),'lore-image-add');picker.onchange=()=>{const file=picker.files?.[0];picker.value='';if(file)void attachImage(i,file);};block.append(choose,picker);if(model.author==='Nico'){const setup=button('Connexion Cloudinary',async()=>{if(sending)return;busy(true);try{if(await connectCloudinary())$('loreDetailStatus').textContent='Cloudinary connecté.';}finally{busy(false);}},'lore-image-settings');block.append(setup);}}
+  if(i.state==='active'){const picker=el('input');picker.type='file';picker.accept='image/*';picker.hidden=true;const choose=button(i.image_asset?'↻ Remplacer l’image':'＋ Ajouter une image',()=>picker.click(),'lore-image-add');picker.onchange=()=>{const file=picker.files?.[0];picker.value='';if(file)void attachImage(i,file);};block.append(choose,picker);if(i.image_asset)block.append(button('Supprimer l’image',()=>void removeImage(i),'danger-subtle lore-image-remove'));if(model.author==='Nico'){const setup=button('Connexion Cloudinary',async()=>{if(sending)return;busy(true);try{if(await connectCloudinary())$('loreDetailStatus').textContent='Cloudinary connecté.';}finally{busy(false);}},'lore-image-settings');block.append(setup);}}
   return block;
  }
  async function prepareImage(file){
@@ -52,6 +52,13 @@ function mountLore(){
  async function attachImage(i,file){if(sending)return;busy(true);$('loreDetailStatus').textContent='Préparation de l’image…';try{const prepared=await prepareImage(file),state=await (await imageRequest('config')).json();if(!state.configured){if(!state.canConfigure)throw Error('Nico doit connecter Cloudinary une première fois.');const connected=await connectCloudinary();if(!connected){$('loreDetailStatus').textContent='Ajout annulé.';return;}}
   $('loreDetailStatus').textContent='Envoi vers Cloudinary…';await imageRequest(i.id+'?rev='+i.edit_rev,{method:'POST',headers:{'Content-Type':prepared.type},body:prepared});await refresh(true);$('loreDetailStatus').textContent='Illustration enregistrée.';
  }catch(e){$('loreDetailStatus').textContent=e.message||'Impossible d’ajouter l’image.';}finally{busy(false);}}
+ async function removeImage(i){
+  if(sending||!window.confirm('Supprimer définitivement cette illustration de l’Atelier et de Cloudinary ?'))return;
+  busy(true);$('loreDetailStatus').textContent='Suppression de l’image…';
+  try{const result=await (await imageRequest(i.id+'?rev='+i.edit_rev+'&asset='+encodeURIComponent(i.image_asset),{method:'DELETE'})).json();await refresh(true);$('loreDetailStatus').textContent=result.cloudDeleted?'Illustration supprimée.':'Image retirée de l’idée ; Cloudinary n’a pas confirmé la suppression du fichier.';}
+  catch(e){await refresh(true);$('loreDetailStatus').textContent=e.message||'Impossible de supprimer l’image.';}
+  finally{busy(false);}
+ }
  const currentIdeas=()=>model?.ideas??[];
  const sectionLabel=k=>loreTypeLabel[k]??'';
  const subset=k=>currentIdeas().filter(i=>loreGroup(i.category)===k&&i.state===(archived?'archived':'active'));

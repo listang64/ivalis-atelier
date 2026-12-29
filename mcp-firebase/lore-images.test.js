@@ -36,3 +36,21 @@ test('upload validates file and revision then attaches private image without res
  assert.ok(cloudCalls.some(c=>c.url.includes('/image/authenticated/s--')&&c.url.includes('/c_limit,w_360,h_240/v1/')));
  assert.ok(cloudCalls.some(c=>c.url.includes('/c_limit,w_2400,h_2400/v1/')));
 });
+
+test('remove only the attached private asset after a fresh revision; preserve text and votes',async()=>{
+ const existing=rows.get('lore_ideas/'+id);
+ assert.equal(existing.image_asset,asset);
+ const destroys=()=>cloudCalls.filter(c=>c.url.endsWith('/destroy'));
+ assert.equal((await call(id+'?rev=2&asset='+asset,'DELETE')).status,409);
+ assert.equal((await call(id+'?rev=3&asset='+crypto.randomUUID(),'DELETE')).status,409);
+ assert.equal((await call(id+'?rev=3&asset='+asset,'DELETE',null,false)).status,403);
+ assert.equal(destroys().length,0);
+ const res=await call(id+'?rev=3&asset='+asset,'DELETE');assert.equal(res.status,200,await res.clone().text());
+ assert.deepEqual(await res.json(),{removed:true,cloudDeleted:true});
+ assert.deepEqual(rows.get('lore_ideas/'+id),{...existing,image_asset:null,edit_rev:4});
+ assert.equal(destroys().length,1);assert.equal(destroys()[0].options.body.get('public_id'),'ivalis-atelier/lore/'+id+'/'+asset);
+ assert.equal(destroys()[0].options.body.get('type'),'authenticated');assert.equal(destroys()[0].options.body.get('invalidate'),'true');
+ assert.equal((await call(id+'?size=thumb')).status,404);
+ assert.equal((await call(id+'?rev=3&asset='+asset,'DELETE')).status,409);
+ assert.equal(destroys().length,1);
+});

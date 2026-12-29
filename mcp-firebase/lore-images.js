@@ -23,7 +23,7 @@ async function cloudPost(c,action,params,file,fetcher){const data={...params,tim
 async function download(c,id,asset,small,fetcher){const path=(small?'c_limit,w_360,h_240':'c_limit,w_2400,h_2400')+'/v1/'+publicId(id,asset)+'.webp';const sig=bytesToB64(await digest(path+c.secret)).replaceAll('+','-').replaceAll('/','_').slice(0,8);const res=await fetcher('https://res.cloudinary.com/'+c.cloud+'/image/authenticated/s--'+sig+'--/'+path,{redirect:'error'});must(res.ok&&/^image\/(webp|jpeg|png)(?:;|$)/i.test(res.headers.get('Content-Type')??''),'Image Cloudinary indisponible.',502);return res;}
 export function loreImageHandler({authorize=resolveImageMember,fetcher=(...args)=>fetch(...args),newId=()=>crypto.randomUUID()}={}){return async(request,env)=>{
  const url=new URL(request.url),path=url.pathname,setting=path==='/api/lore-image/config',m=path.match(/^\/api\/lore-image\/([^/]+)$/);if(!setting&&!m)return null;
- const o=request.headers.get('Origin'),cors=o===origin?{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Vary':'Origin'}:{};
+ const o=request.headers.get('Origin'),cors=o===origin?{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'GET, POST, DELETE, OPTIONS','Vary':'Origin'}:{};
  const headers={...cors,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
  const reply=(v,status=200)=>Response.json(v,{status,headers});
  if(o&&o!==origin)return reply({error:'Origine inattendue.'},403);
@@ -43,6 +43,16 @@ export function loreImageHandler({authorize=resolveImageMember,fetcher=(...args)
   stage='Lecture de l’idée';const id=m[1];must(uuid.test(id),'Idée introuvable.',404);const snapshot=await store.getVersioned('lore_ideas',id),idea=snapshot?.data;must(idea&&idea.state!=='deleted','Idée introuvable.',404);
   stage='Lecture de la configuration';const c=await getConfig(store,env);must(c,'Cloudinary doit être connecté une première fois par Nico.',428);
   if(request.method==='GET'){must(uuid.test(idea.image_asset??''),'Image introuvable.',404);const res=await download(c,id,idea.image_asset,url.searchParams.get('size')==='thumb',fetcher);return new Response(res.body,{headers:{...headers,'Content-Type':res.headers.get('Content-Type')}});}
+  if(request.method==='DELETE'){
+   must(idea.state==='active','Restaure cette idée pour supprimer son image.',409);
+   const rev=Number(url.searchParams.get('rev')),asset=url.searchParams.get('asset');
+   must(uuid.test(asset??'')&&Number.isSafeInteger(rev)&&rev===idea.edit_rev&&asset===idea.image_asset,'Illustration modifiée. Rouvre l’idée avant de réessayer.',409);
+   // Detach atomically before deleting the precise old asset. A concurrent edit
+   // cannot cause deletion of a replacement or another idea's image.
+   stage='Suppression de l’image';await store.compareAndSet('lore_ideas',id,{...idea,image_asset:null,edit_rev:idea.edit_rev+1},snapshot.updateTime);
+   let cloudDeleted=false;try{const result=await cloudPost(c,'destroy',{public_id:publicId(id,asset),type:'authenticated',invalidate:'true'},null,fetcher);cloudDeleted=['ok','not found'].includes(result.result);}catch{}
+   return reply({removed:true,cloudDeleted});
+  }
   must(request.method==='POST','Action inconnue.',405);must(idea.state==='active','Restaure cette idée pour ajouter une image.',409);
   const rev=Number(url.searchParams.get('rev'));must(Number.isSafeInteger(rev)&&rev===idea.edit_rev,'Idée modifiée. Rouvre-la avant de réessayer.',409);
   const b=await readLimited(request,max),type=imageType(b);must(type,'Utilise une image JPEG, PNG ou WebP.');
