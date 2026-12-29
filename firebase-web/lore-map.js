@@ -8,14 +8,16 @@ const scoreLabel=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
 // moving the map or synchronising all branches on refresh.
 export function loreFlowTiming(from,to){
  let hash=2166136261;for(const c of String(from)+'>'+String(to))hash=Math.imul(hash^c.charCodeAt(0),16777619)>>>0;
- const duration=2.1+(hash%170)/100;
+ const duration=1.75+(hash%140)/100;
  return {duration:duration.toFixed(2)+'s',begin:(-duration*((hash>>>10)%1000)/1000).toFixed(2)+'s'};
 }
 // Canvas animation uses ordinary 2D strokes (including on Safari/WebKit).
 // The bright head moves past the destination so its tail naturally disappears.
 export function loreCurrentSegment(length,phase){
  if(length<=0||phase<0||phase>=.78)return null;
- const span=Math.min(.38,Math.max(.22,100/length)),head=(length*(1+span))*phase/.78,tail=head-length*span;
+ // The 26 CSS-pixel trail is independent of the graph's zoom. Short
+ // wires merely clip its entrance and exit, never shrink or stretch it.
+ const span=26,head=(length+span)*phase/.78,tail=head-span;
  const start=Math.max(0,tail),end=Math.min(length,head);
  return end>start?{tail,head,start,end}:null;
 }
@@ -248,7 +250,7 @@ function mountLore(){
     if(category==='world'&&(!enabledTypes.has(wire.fromType)||!enabledTypes.has(wire.toType)))continue;
     const x=view.x+wire.x*view.s,y=view.y+wire.y*view.s,ex=view.x+wire.ex*view.s,ey=view.y+wire.ey*view.s;
     if(Math.max(x,ex)<-8||Math.min(x,ex)>w+8||Math.max(y,ey)<-8||Math.min(y,ey)>h+8)continue;
-    const length=Math.hypot(wire.ex-wire.x,wire.ey-wire.y),phase=reduced.matches?.47:((now-wire.begin+wire.duration*100000)%wire.duration)/wire.duration;
+    const length=Math.hypot(ex-x,ey-y),phase=reduced.matches?.47:((now-wire.begin+wire.duration*100000)%wire.duration)/wire.duration;
     const seg=loreCurrentSegment(length,phase);if(!seg)continue;
     const ux=(ex-x)/length,uy=(ey-y)/length;
     const g=ctx.createLinearGradient(x+ux*seg.tail,y+uy*seg.tail,x+ux*seg.head,y+uy*seg.head);
