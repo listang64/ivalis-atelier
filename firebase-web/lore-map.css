@@ -88,9 +88,17 @@ html.lore-fullscreen-active,html.lore-fullscreen-active body{overflow:hidden;ove
 
 .lore-photo-badge{position:absolute;z-index:5;width:34px;height:34px;min-width:0;min-height:0;padding:5px;display:grid;place-items:center;transform:translate(-50%,-50%) scale(var(--lore-photo-scale,1));border:1.5px solid #c8b7ff;border-radius:10px;background:#30234c;color:#f1e9ff;box-shadow:0 2px 6px #0009;touch-action:none}
 .lore-photo-badge svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.lore-photo-badge[aria-expanded=true]{background:#765ba8}.lore-photo-badge[hidden],.lore-map-photo-preview[hidden],.lore-map-photo-preview img[hidden],.lore-map-photo-preview span[hidden]{display:none!important}
-.lore-map-photo-preview{position:fixed;z-index:1600;width:min(330px,calc(100vw - 16px));max-height:calc(100dvh - 16px);box-sizing:border-box;padding:10px;display:grid;gap:7px;background:#171523;border:1px solid #b2a1ec;border-radius:13px;box-shadow:0 10px 24px #000a;pointer-events:none;color:#f1edfc;overflow:hidden}
-.lore-map-photo-preview img{width:100%;max-height:min(230px,45dvh);object-fit:contain;display:block;border-radius:8px}.lore-map-photo-preview strong{overflow-wrap:anywhere;font-size:.88rem}
+.lore-photo-badge[aria-expanded=true]{background:#765ba8}.lore-photo-badge[hidden],.lore-map-photo-preview img[hidden],.lore-map-photo-preview span[hidden]{display:none!important}
+html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-behavior:none}
+.lore-map-photo-preview{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;box-sizing:border-box;padding:0;border:0;border-radius:0;background:#08080d;color:#f1edfc;overflow:hidden}
+.lore-map-photo-preview:not([open]){display:none}
+.lore-map-photo-preview::backdrop{background:#08080d}
+.lore-map-photo-close{position:relative;width:100%;height:100%;display:grid;place-items:center;overflow:hidden;padding:0;border:0;border-radius:0;background:transparent;color:inherit;cursor:zoom-out;touch-action:manipulation;-webkit-touch-callout:none}
+.lore-map-photo-close:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.lore-map-photo-close img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;user-select:none;-webkit-user-select:none}
+.lore-map-photo-close strong,.lore-map-photo-hint{position:absolute;z-index:1;top:max(10px,env(safe-area-inset-top));padding:.4rem .65rem;background:#11111bd9;border-radius:8px;font-size:.8rem;pointer-events:none}
+.lore-map-photo-close strong{left:max(10px,env(safe-area-inset-left));max-width:calc(100% - 115px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.lore-map-photo-hint{right:max(10px,env(safe-area-inset-right))}
 #loreDetail .lore-illustration{margin:.5rem 0 1rem}.lore-create-prompt{justify-self:start;min-height:44px;color:#ddd0ff;border-color:#706099}.lore-copy-field{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
 
 /* The illustration stays at the top while editing/copy actions sit together below. */
@@ -98,9 +106,6 @@ html.lore-fullscreen-active,html.lore-fullscreen-active body{overflow:hidden;ove
 .lore-image-primary-actions button{min-height:44px;min-width:0;max-width:100%;white-space:normal;flex:0 1 auto;padding:.55rem .8rem}
 @media(max-width:600px){.lore-image-primary-actions{flex-wrap:nowrap}.lore-image-primary-actions button{flex:1 1 0;line-height:1.25;font-size:.81rem;padding:.54rem .35rem;overflow-wrap:anywhere}}
 
-/* Large responsive atlas photo preview; the badge remains inside the tile. */
-.lore-map-photo-preview{width:min(68vw,960px,calc(100vw - 16px));max-height:calc(100dvh - 16px)}.lore-map-photo-preview img{max-height:min(65dvh,670px);width:100%;height:auto;object-fit:contain}
-@media(max-width:600px){.lore-map-photo-preview{width:calc(100vw - 16px)}.lore-map-photo-preview img{max-height:65dvh}}
 .lore-tile.lore-with-photo[data-type=world] .lore-vote-count,.lore-tile.lore-with-photo[data-type=scenarios] .lore-vote-count,.lore-tile.lore-with-photo[data-type=other] .lore-vote-count{padding-right:44px}
 
 /* Curved and pointed tiles need their own lower photo zone. Keep the text
