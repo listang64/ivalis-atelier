@@ -13,7 +13,7 @@ const sameSpace=(a,b)=>a&&b&&sameLoreGroup(a.category,b.category)&&a.state===b.s
 const extra=p=>p.idea?.space_extra===true;
 // Fixed centre anchors keep the viewport and parent distances stable. Only
 // direct children count, independent of votes, filters or descendants.
-export const loreParentScale=count=>1+Math.min(2,Math.max(0,count)/5.5);
+export const loreParentScale=count=>1+Math.min(3,Math.max(0,count)*3/11);
 const scale=p=>p.scale??1;
 const halfWidth=p=>tileWidth*scale(p)/2,halfHeight=p=>tileHeight*scale(p)/2;
 const keepout=p=>Math.max(protectedRadius,Math.hypot(halfWidth(p),halfHeight(p))+gap);
@@ -81,7 +81,10 @@ function expandBranch(node,parent,kids,placed,size,byId,corridors,linked,makeNod
  const spacing=extra(node)||batch.some(id=>byId.get(id).space_extra===true)?2:1;
  // Try the closest feasible extension with a compact, full satellite ring.
  // Large families still have score-ranked outer rings, just like the root.
- const ringLimit=Math.max(410,Math.ceil(first*57))*spacing;
+ // The search limit must leave room for a larger parent, but the
+ // ring still starts at the usual radius and only grows on collision.
+ const clearance=Math.hypot(halfWidth(node)+Math.max(...batch.map(id=>halfWidth(makeNode(id))))+gap,halfHeight(node)+Math.max(...batch.map(id=>halfHeight(makeNode(id))))+gap);
+ const ringLimit=Math.max(410,Math.ceil(first*57),Math.ceil(clearance)+28)*spacing;
  let best=null;
  for(let shift=0;shift<=Math.max(950,ringLimit*1.6);shift+=42){
    const candidate={...node,...point(parent,axis,old+shift)};

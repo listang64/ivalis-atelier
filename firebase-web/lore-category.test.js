@@ -178,27 +178,28 @@ test('independent groups have a visible clearance without stretching their own l
  }
 });
 
-test('direct child counts enlarge the root and intermediate parents, capped at three times, with straight clear wires',()=>{
+test('direct child counts enlarge the root and intermediate parents, capped at four times, with straight clear wires',()=>{
  const base={category:'world',state:'active',average:3,vote_count:1};
  const ideas=[{...base,id:'root',title:'IVALIS',created_at:0},...Array.from({length:11},(_,i)=>({...base,id:'region'+i,parent_id:'root',created_at:i+1})),...Array.from({length:4},(_,i)=>({...base,id:'site'+i,parent_id:'region0',created_at:i+12,category:i===0?'monsters':i===1?'characters':'world'})),{...base,id:'clans',parent_id:'site2',created_at:16},...Array.from({length:3},(_,i)=>({...base,id:'clan'+i,parent_id:'clans',created_at:i+17})),{...base,id:'independent',created_at:20}];
  for(const aspect of [.6,1.33,2]){
   const g=layoutLore(ideas,[],{aspect}),pos=new Map(g.boxes.map(b=>[b.idea.id,b]));
-  assert.equal(pos.get('root').scale,3);assert.equal(pos.get('region0').scale,loreParentScale(4));assert.equal(pos.get('clans').scale,loreParentScale(3));assert.equal(pos.get('clan0').scale,1);assert.equal(pos.get('independent').scale,1);assert.equal(loreParentScale(100),3);
+  assert.equal(pos.get('root').scale,4);assert.equal(pos.get('region0').scale,loreParentScale(4));assert.equal(pos.get('clans').scale,loreParentScale(3));assert.equal(pos.get('clan0').scale,1);assert.equal(pos.get('independent').scale,1);assert.equal(loreParentScale(100),4);
   assertPlanarForest(g);
   for(const b of g.boxes){const x=b.x+tileWidth/2,y=b.y+tileHeight/2;assert.ok(x-tileWidth*b.scale/2>=0&&x+tileWidth*b.scale/2<=g.width&&y-tileHeight*b.scale/2>=0&&y+tileHeight*b.scale/2<=g.height);}
   assert.deepEqual(layoutLore([...ideas].reverse(),[],{aspect}),g);
  }
- const from={idea:{category:'world'},x:0,y:0,scale:3},to={idea:{category:'world'},x:1000,y:0,scale:1};
- assert.equal(wirePath(from,to),'M448 90 L1000 90');
+ const from={idea:{category:'world'},x:0,y:0,scale:4},to={idea:{category:'world'},x:1000,y:0,scale:1};
+ assert.equal(wirePath(from,to),'M560 90 L1000 90');
+ assert.equal(loreParentScale(0),1);assert.equal(loreParentScale(11),4);for(let n=1;n<11;n++)assert.ok(Math.abs((loreParentScale(n)-1)-3*n/11)<1e-8);
 });
 
 test('roomy parent tiles enlarge in place with identical centre-to-centre connections',()=>{
- const base={category:'world',state:'active',average:3,vote_count:1},ideas=[{...base,id:'root',title:'IVALIS',created_at:0},...Array.from({length:11},(_,i)=>({...base,id:'child'+i,parent_id:'root',created_at:i+1}))];
+ const base={category:'world',state:'active',average:3,vote_count:1},ideas=[{...base,id:'root',title:'IVALIS',created_at:0},...Array.from({length:20},(_,i)=>({...base,id:'child'+i,parent_id:'root',created_at:i+1}))];
  const before=layoutLore(ideas,[],{scaleParents:false}),after=layoutLore(ideas);
  const relative=g=>g.links.map(({from,to})=>[to.idea.id,to.x-from.x,to.y-from.y]);
  const a=relative(before),b=relative(after);
  for(let i=0;i<a.length;i++){assert.equal(a[i][0],b[i][0]);assert.ok(Math.abs(a[i][1]-b[i][1])<.001);assert.ok(Math.abs(a[i][2]-b[i][2])<.001);}
- assert.equal(after.boxes[0].scale,3);assertPlanarForest(after);
+ assert.equal(after.boxes[0].scale,4);assertPlanarForest(after);
 });
 test('tight parent tiles only extend links enough to keep the cards apart',()=>{
  const base={category:'world',state:'active',average:3,vote_count:1},ideas=[{...base,id:'root',title:'IVALIS',created_at:0},...Array.from({length:3},(_,i)=>({...base,id:'child'+i,parent_id:'root',created_at:i+1}))];
