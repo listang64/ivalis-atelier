@@ -1,11 +1,13 @@
 import {authenticate,wrapCredential} from './firestore.js';
+import {loreImageHandler} from './lore-images.js';
+const loreImages=loreImageHandler();
 import {createAPI} from '../firebase-web/api.js';
 import {museTools,museRead,museValidate,museStableId,museErr,museAssert,museObj,museTaskFields,musePromptFields,museLoreFields,museSheetFields} from './tools.js';
 import {publishPDF,pdfBytes,requestPDF,reportMeta,validDate} from './reports.js';
 const headers={'Cache-Control':'no-store','Content-Type':'application/json','X-Content-Type-Options':'nosniff'};
 const json=(v,status=200)=>Response.json(v,{status,headers});
 const pick=(a,fields)=>Object.fromEntries(Object.keys(fields).filter(k=>Object.hasOwn(a,k)).map(k=>[k,a[k]]));
-const serverInfo={name:'ivalis-atelier-muse',version:'2.2.3'},capabilities={tools:{}};
+const serverInfo={name:'ivalis-atelier-muse',version:'2.2.4'},capabilities={tools:{}};
 const versions=['2026-07-28','2025-11-25','2025-06-18','2025-03-26'];
 const filter=(rows,a,keys)=>rows.filter(row=>keys.every(k=>a[k]===undefined||a[k]===row[k]));
 export async function callTool(name,a,agent){
@@ -72,6 +74,7 @@ export async function callTool(name,a,agent){
 }
 export function makeHandler({authorize=authenticate,wrap=wrapCredential}={}){return async (request,env)=>{
  const url=new URL(request.url),path=url.pathname;
+ if(path.startsWith('/api/lore-image/'))return await loreImages(request,env)??json({error:'Introuvable.'},404);
  if(path==='/api/wrap'){const origin=request.headers.get('Origin');const cors=origin==='https://listang64.github.io'?{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Vary':'Origin'}:{};if(origin&&!cors['Access-Control-Allow-Origin'])return json({error:'Origine inattendue.'},403);if(request.method==='OPTIONS')return new Response(null,{status:204,headers:cors});if(request.method!=='POST')return json({error:'POST requis.'},405);try{return Response.json(await wrap(request,env),{headers:{...headers,...cors}});}catch(e){return Response.json({error:e.public?e.message:'Encapsulation impossible.'},{status:e.status??503,headers:{...headers,...cors}});}}
  if(path==='/health'&&request.method==='GET')return json({service:'ivalis-atelier-mcp',status:'ok',version:serverInfo.version});
  const mcp=path==='/api/mcp'||path==='/mcp';const report=path.match(/^\/api\/reports\/(journal|muse)\/(\d{4}-\d{2}-\d{2})\.pdf$/);if(!mcp&&!report)return json({error:'Introuvable.'},404);

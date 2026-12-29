@@ -31,3 +31,18 @@ test('members replace a single lore parent without changing votes; outsiders and
  assert.equal((await call(a,'/api/lore/'+child,'PATCH',{action:'reparent',target_id:null,rev:2})).status,200);
  assert.equal((await getDoc(doc(n,'lore_ideas',child))).data().parent_id,null);
 });
+test('private Lore images preserve votes; only members attach and owner configures',async()=>{
+ const r=await call(a,'/api/lore','POST',{title:'Illustrated',details:'',category:'world',rating:5});const id=(await r.json()).id;
+ const ref=doc(n,'lore_ideas',id),original=(await getDoc(ref)).data(),image_asset=crypto.randomUUID();
+ await assertSucceeds(setDoc(doc(b,'lore_ideas',id),{...original,image_asset,edit_rev:2}));
+ await assertFails(setDoc(doc(n,'lore_ideas',id),{...original,image_asset:'not-an-id',edit_rev:3}));
+ await assertFails(setDoc(doc(x,'lore_ideas',id),{...original,image_asset,edit_rev:3}));
+ assert.equal((await getDoc(ref)).data().vote_round??0,original.vote_round??0);
+ const config={sealed:'a'.repeat(80)};
+ await assertFails(setDoc(doc(b,'lore_image_settings','cloudinary'),config));
+ await assertFails(setDoc(doc(n,'lore_image_settings','cloudinary'),{...config,secret:'plaintext'}));
+ await assertSucceeds(setDoc(doc(n,'lore_image_settings','cloudinary'),config));
+ await assertSucceeds(getDoc(doc(b,'lore_image_settings','cloudinary')));
+ await assertFails(getDoc(doc(x,'lore_image_settings','cloudinary')));
+ await assertFails(getDoc(doc(anon,'lore_image_settings','cloudinary')));
+});

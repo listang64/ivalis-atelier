@@ -12,7 +12,7 @@ export function start(loadModules){
   if(launching||launched){if(launchUid!==user.uid){root.hidden=true;gate.hidden=false;location.reload();}return;}launching=true;launchUid=user.uid;sign.hidden=true;ask.hidden=true;status.textContent='Vérification des droits…';
   try{const role=await resolveRole(user);if(auth.currentUser?.uid!==user.uid)return;
    const release=async()=>{const r=await nativeFetch(new URL('release.json',base),{cache:'no-store'});return (await r.json()).release;};
-   const api=createAPI(store,{role,uid:user.uid,release});window.fetch=(url,options)=>typeof url==='string'&&url.startsWith('/api/')?api(url,options):nativeFetch(url,options);
+   const api=createAPI(store,{role,uid:user.uid,release});window.fetch=async(url,options)=>{if(typeof url==='string'&&url.startsWith('/api/lore-image/')){const active=auth.currentUser;if(!active||active.uid!==user.uid)return Response.json({error:'Reconnecte-toi.'},{status:401});const token=await active.getIdToken();const h=new Headers(options?.headers);h.set('Authorization','Bearer '+token);return nativeFetch('https://ivalis-atelier-mcp.listang8864.workers.dev'+url,{...options,headers:h,cache:'no-store'});}return typeof url==='string'&&url.startsWith('/api/')?api(url,options):nativeFetch(url,options);};
    document.getElementById('accessIdentity').textContent=role==='nico'?'Nico':'Ben';gate.hidden=true;root.hidden=false;
    // The patch history is not part of the authorization check. Retrieve it
    // only when the visitor opens the patch tab, without blocking the board.

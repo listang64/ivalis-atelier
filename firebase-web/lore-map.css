@@ -63,3 +63,21 @@ html.lore-fullscreen-active,html.lore-fullscreen-active body{overflow:hidden;ove
   font-size:1.55rem;line-height:1;box-shadow:0 6px 24px #05040b88;
 }
 @media(max-width:600px){.lore-fullscreen-enter{font-size:.78rem;padding:.45rem}}
+
+/* Private lore illustrations, independent of votes and map geometry. */
+.lore-illustration{display:grid;gap:10px;margin:12px 0 2px;padding:12px 0 0;border-top:1px solid var(--line)}
+.lore-illustration h3{margin:0;font-size:.95rem;color:var(--muted)}
+.lore-image-preview{display:grid;justify-items:center;gap:5px;width:min(100%,290px);padding:7px;overflow:hidden;text-align:center;border-radius:12px;align-self:start}
+.lore-image-preview img{display:block;width:100%;height:auto;max-height:160px;object-fit:contain;border-radius:6px}
+.lore-image-preview-label{font-size:.76rem;color:var(--muted)}
+.lore-image-add{justify-self:start;max-width:100%}
+.lore-image-viewer{padding:12px;max-width:96vw;max-height:94dvh;width:fit-content;background:#101018;border:1px solid #675993;border-radius:16px;box-sizing:border-box;overflow:auto;position:fixed;inset:0;margin:auto}
+.lore-image-viewer::backdrop,.lore-image-config::backdrop{background:rgba(7,7,13,.9)}
+.lore-image-viewer img{display:block;max-width:calc(94vw - 24px);max-height:calc(92dvh - 60px);width:auto;height:auto;object-fit:contain;margin:0 auto}
+.lore-image-close{display:block;margin:0 0 8px auto;min-width:44px;min-height:44px}
+.lore-image-config{width:min(92vw,480px);max-height:90dvh;overflow:auto;box-sizing:border-box;background:#191924;padding:20px;border:1px solid #68568b;border-radius:18px;color:inherit}
+.lore-image-config form,.lore-image-config label{display:grid;gap:8px}.lore-image-config form{gap:12px}.lore-image-config h2,.lore-image-config p{margin:0}.lore-image-config input{min-width:0;width:100%;box-sizing:border-box}
+.lore-image-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.lore-image-status{color:var(--muted);font-size:.85rem}
+.lore-image-preview img[hidden],.lore-image-viewer img[hidden]{display:none}
+.lore-image-settings{justify-self:start;font-size:.75rem;color:var(--muted);padding:4px 8px}
