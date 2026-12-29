@@ -102,3 +102,9 @@ html.lore-fullscreen-active,html.lore-fullscreen-active body{overflow:hidden;ove
 .lore-map-photo-preview{width:min(68vw,960px,calc(100vw - 16px));max-height:calc(100dvh - 16px)}.lore-map-photo-preview img{max-height:min(65dvh,670px);width:100%;height:auto;object-fit:contain}
 @media(max-width:600px){.lore-map-photo-preview{width:calc(100vw - 16px)}.lore-map-photo-preview img{max-height:65dvh}}
 .lore-tile.lore-with-photo[data-type=world] .lore-vote-count,.lore-tile.lore-with-photo[data-type=scenarios] .lore-vote-count,.lore-tile.lore-with-photo[data-type=other] .lore-vote-count{padding-right:44px}
+
+/* Curved and pointed tiles need their own lower photo zone. Keep the text
+   above it and fit the entire icon inside each silhouette even when zoomed out. */
+.lore-photo-badge:is([data-type=monsters],[data-type=characters]){width:26px;height:26px;padding:4px;border-radius:7px;transform:translate(-50%,-50%) scale(var(--lore-photo-scale-shape,1))}
+.lore-tile.lore-with-photo[data-type=monsters]{padding-top:10px;padding-bottom:30px}
+.lore-tile.lore-with-photo[data-type=characters]{padding-top:30px;padding-bottom:46px}
