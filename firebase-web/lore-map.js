@@ -15,9 +15,9 @@ export function loreFlowTiming(from,to){
 // The bright head moves past the destination so its tail naturally disappears.
 export function loreCurrentSegment(length,phase){
  if(length<=0||phase<0||phase>=.78)return null;
- // The 26 CSS-pixel trail is independent of the graph's zoom. Short
- // wires merely clip its entrance and exit, never shrink or stretch it.
- const span=26,head=(length+span)*phase/.78,tail=head-span;
+ // Keep the effect in graph coordinates: 45 units, like the tiles and
+ // wires. Screen length and thickness both shrink with the map.
+ const span=45,head=(length+span)*phase/.78,tail=head-span;
  const start=Math.max(0,tail),end=Math.min(length,head);
  return end>start?{tail,head,start,end}:null;
 }
@@ -250,13 +250,13 @@ function mountLore(){
     if(category==='world'&&(!enabledTypes.has(wire.fromType)||!enabledTypes.has(wire.toType)))continue;
     const x=view.x+wire.x*view.s,y=view.y+wire.y*view.s,ex=view.x+wire.ex*view.s,ey=view.y+wire.ey*view.s;
     if(Math.max(x,ex)<-8||Math.min(x,ex)>w+8||Math.max(y,ey)<-8||Math.min(y,ey)>h+8)continue;
-    const length=Math.hypot(ex-x,ey-y),phase=reduced.matches?.47:((now-wire.begin+wire.duration*100000)%wire.duration)/wire.duration;
+    const length=Math.hypot(wire.ex-wire.x,wire.ey-wire.y),phase=reduced.matches?.47:((now-wire.begin+wire.duration*100000)%wire.duration)/wire.duration;
     const seg=loreCurrentSegment(length,phase);if(!seg)continue;
     const ux=(ex-x)/length,uy=(ey-y)/length;
     const g=ctx.createLinearGradient(x+ux*seg.tail,y+uy*seg.tail,x+ux*seg.head,y+uy*seg.head);
     g.addColorStop(0,'rgba(128,92,255,0)');g.addColorStop(.24,'rgba(155,119,255,.25)');g.addColorStop(.60,'rgba(185,155,255,.78)');g.addColorStop(.82,'rgba(255,244,255,1)');g.addColorStop(1,'rgba(222,204,255,0)');
     ctx.beginPath();ctx.moveTo(x+ux*seg.start,y+uy*seg.start);ctx.lineTo(x+ux*seg.end,y+uy*seg.end);ctx.strokeStyle=g;
-    ctx.globalAlpha=.30;ctx.lineWidth=8;ctx.stroke();ctx.globalAlpha=1;ctx.lineWidth=2.8;ctx.stroke();
+    ctx.globalAlpha=.30;ctx.lineWidth=13.8*view.s;ctx.stroke();ctx.globalAlpha=1;ctx.lineWidth=4.8*view.s;ctx.stroke();
    }
    ctx.globalAlpha=1;
   }
