@@ -16,9 +16,9 @@ const extra=p=>p.idea?.space_extra===true;
 export const loreParentScale=count=>1+Math.min(2,Math.max(0,count)/5.5);
 const scale=p=>p.scale??1;
 const halfWidth=p=>tileWidth*scale(p)/2,halfHeight=p=>tileHeight*scale(p)/2;
-const keepout=p=>protectedRadius*scale(p);
+const keepout=p=>Math.max(protectedRadius,Math.hypot(halfWidth(p),halfHeight(p))+gap);
 const cardHalo=Math.hypot(tileWidth/2,tileHeight/2)+gap;
-const halo=p=>extra(p)?keepout(p):cardHalo*scale(p);
+const halo=p=>extra(p)?keepout(p):Math.hypot(halfWidth(p),halfHeight(p))+gap;
 const separated=(a,b,linked=()=>false)=>{const spacious=extra(a)||extra(b);if(spacious&&!linked(a,b)&&Math.hypot(a.x-b.x,a.y-b.y)<Math.max(extra(a)?keepout(a):0,extra(b)?keepout(b):0))return false;const spacing=gap*(spacious?2:1);return Math.abs(a.x-b.x)>=halfWidth(a)+halfWidth(b)+spacing||Math.abs(a.y-b.y)>=halfHeight(a)+halfHeight(b)+spacing;};
 const point=(p,angle,r)=>({x:p.x+Math.cos(angle)*r,y:p.y+Math.sin(angle)*r,angle});
 // Keep dense hubs readable: balance each available ring instead of filling the
@@ -32,8 +32,7 @@ function hubFor(group,adj,byId,childrenCount){const max=Math.max(...group.map(id
 function assignSlots(ids,angles,size,byId,preferred){const todo=[...ids].sort((a,b)=>size.get(b)-size.get(a)||rated(byId.get(a),byId.get(b))),spots=angles.map((a,i)=>({a,i})),out=[];let x=0,y=0;for(const id of todo){const w=Math.sqrt(size.get(id));spots.sort((a,b)=>out.length===0&&preferred!==undefined&&size.get(id)>1?Math.cos(b.a-preferred)-Math.cos(a.a-preferred)||a.i-b.i:Math.hypot(x+w*Math.cos(a.a),y+w*Math.sin(a.a))-Math.hypot(x+w*Math.cos(b.a),y+w*Math.sin(b.a))||a.i-b.i);const {a,i}=spots.shift();out.push({id,angle:a,i});x+=w*Math.cos(a);y+=w*Math.sin(a);}return out.sort((a,b)=>a.i-b.i);}
 function placeRing(parent,ids,placed,size,byId,{full,ring,lastRadius,corridors=[],maxRadius=Infinity,linked,node}){
  const n=ids.length,mid=full?-Math.PI/2+.24:parent.angle;
- const largest=Math.max(1,...ids.map(id=>scale(node(id))));
- const baseRadius=Math.max((full?255:230)*((scale(parent)+largest)/2)*(extra(parent)||ids.some(id=>byId.get(id).space_extra===true)?2:1),lastRadius?lastRadius+Math.hypot(tileWidth+gap,tileHeight+gap)*Math.max(1,largest)*.84:0);
+ const baseRadius=Math.max((full?255:230)*(extra(parent)||ids.some(id=>byId.get(id).space_extra===true)?2:1),lastRadius?lastRadius+Math.hypot(tileWidth+gap,tileHeight+gap)*.84:0);
  const startAngles=(offset,sweep)=>Array.from({length:n},(_,i)=>full?mid+offset+TAU*i/n:mid+offset+(n===1?0:(i/(n-1)-.5)*sweep));
  let best;
  // Every candidate ring is accepted as a unit: even spacing and distance,
@@ -82,7 +81,7 @@ function expandBranch(node,parent,kids,placed,size,byId,corridors,linked,makeNod
  const spacing=extra(node)||batch.some(id=>byId.get(id).space_extra===true)?2:1;
  // Try the closest feasible extension with a compact, full satellite ring.
  // Large families still have score-ranked outer rings, just like the root.
- const ringLimit=Math.max(410,Math.ceil(first*57))*spacing*scale(node);
+ const ringLimit=Math.max(410,Math.ceil(first*57))*spacing;
  let best=null;
  for(let shift=0;shift<=Math.max(950,ringLimit*1.6);shift+=42){
    const candidate={...node,...point(parent,axis,old+shift)};
@@ -94,7 +93,7 @@ function expandBranch(node,parent,kids,placed,size,byId,corridors,linked,makeNod
    if(result.nodes.some(p=>others.some(b=>crosses(candidate,p,b))))continue;
    const cost=shift+result.radius*1.6;
    if(!best||cost<best.cost)best={candidate,result,first,cost};
-   if(best&&shift+255*spacing*scale(node)*1.6>best.cost)break;
+   if(best&&shift+255*spacing*1.6>best.cost)break;
  }
  if(!best)return null;
  Object.assign(node,best.candidate);
@@ -147,12 +146,12 @@ function sectorLayout(hub,tree,byId,node){
    it.minimum=Math.max(...it.pack.nodes.map((p,j)=>{
      const h=halo(p);
      const sector=(h+Math.abs(p.y)*cs)/sn-p.x;
-     const clearance=(idea.space_extra&&j>0?keepout(centre):cardHalo*scale(centre))+h-p.x;
+     const clearance=(idea.space_extra&&j>0?keepout(centre):Math.hypot(halfWidth(centre),halfHeight(centre))+gap)+h-p.x;
      return Math.max(sector,clearance);
    }));
   }
-  const rings=[];for(const it of items){const leaf=it.pack.nodes.length===1;let r=rings[it.ring]??0;if(leaf)r=Math.max(r,it.minimum,(idea.space_extra?510:255)*scale(centre));rings[it.ring]=r;}
-  for(let n=0;n<rings.length;n++)rings[n]=Math.max(rings[n]??0,n?rings[n-1]+cardHalo*1.65:(idea.space_extra?510:255)*scale(centre));
+  const rings=[];for(const it of items){const leaf=it.pack.nodes.length===1;let r=rings[it.ring]??0;if(leaf)r=Math.max(r,it.minimum,(idea.space_extra?510:255));rings[it.ring]=r;}
+  for(let n=0;n<rings.length;n++)rings[n]=Math.max(rings[n]??0,n?rings[n-1]+cardHalo*1.65:(idea.space_extra?510:255));
   const outer=rings.at(-1),nodes=[centre];
   for(const it of slots){
    const branched=it.pack.nodes.length>1;
@@ -174,12 +173,13 @@ function orientForViewport(local,aspect){
  }
  return best;
 }
-function arrange(group,adj,byId,childrenCount,edges,aspect){
+function arrange(group,adj,byId,childrenCount,edges,aspect,scaleParents){
  const {hub,tree,queue}=hierarchy(group,adj,byId,childrenCount,edges);
- const node=id=>({idea:byId.get(id),scale:loreParentScale(tree.get(id).length)});
+ const desiredScale=id=>scaleParents?loreParentScale(tree.get(id).length):1;
  const linked=(a,b)=>adj.get(a.idea.id).includes(b.idea.id);
  const size=new Map();for(const id of [...queue].reverse())size.set(id,1+tree.get(id).reduce((s,c)=>s+size.get(c),0));
  const isTree=edges.filter(e=>tree.has(e.from)&&tree.has(e.to)).length===group.length-1, dense=isTree&&[...tree].some(([id,kids])=>kids.length>=(id===hub?6:5)&&kids.some(k=>tree.get(k).length));
+ function place(node){
  let local=[{...node(hub),x:0,y:0,angle:0}];const corridors=[],parents=new Map(),placedById=new Map([[hub,local[0]]]);
  for(const [id,kids] of tree)for(const kid of kids)parents.set(kid,id);
  const addNodes=nodes=>{local.push(...nodes);for(const n of nodes)placedById.set(n.idea.id,n);};
@@ -195,16 +195,24 @@ function arrange(group,adj,byId,childrenCount,edges,aspect){
    for(const count of ringCounts(kids.length,full).slice(ring)){const batch=kids.slice(offset,offset+count);const result=placeRing(p,batch,local,size,byId,{full,ring,lastRadius,corridors,linked,node});addNodes(result.nodes);offset+=count;lastRadius=result.radius;ring++;}
  }
  if(isTree&&(dense||!planar(local,tree)))local=orientForViewport(sectorLayout(hub,tree,byId,node),aspect);
+ return local;
+ }
+ // Start from the exact layout of equal-sized cards. Grow around each
+ // unchanged centre; only recompute positioning if a real collision occurs.
+ const original=place(id=>({idea:byId.get(id),scale:1}));
+ let local=original.map(p=>({...p,scale:desiredScale(p.idea.id)}));
+ const clear=local.every((p,i)=>local.slice(0,i).every(q=>separated(p,q,linked)))&&(!isTree||planar(local,tree));
+ if(!clear&&scaleParents)local=place(id=>({idea:byId.get(id),scale:desiredScale(id)}));
  // Symmetric bounds about the hub: each group occupies a centred visual area.
  const halfW=Math.max(...local.map(p=>Math.abs(p.x)+(extra(p)?keepout(p):halfWidth(p)))),halfH=Math.max(...local.map(p=>Math.abs(p.y)+(extra(p)?keepout(p):halfHeight(p))));
  return {local,w:halfW*2,h:halfH*2,halfW,halfH,hub};
 }
-export function layoutLore(ideas,relations=[],{aspect}={}){
+export function layoutLore(ideas,relations=[],{aspect,scaleParents=true}={}){
  const sorted=[...ideas].sort(stable),byId=new Map(sorted.map(i=>[i.id,i])),edges=new Map(),adj=new Map(sorted.map(i=>[i.id,[]])),childrenCount=new Map();
  function add(from,to){const a=byId.get(from),b=byId.get(to);if(!sameSpace(a,b)||from===to||edges.has(pair(from,to)))return;edges.set(pair(from,to),{from,to});adj.get(from).push(to);adj.get(to).push(from);childrenCount.set(from,(childrenCount.get(from)??0)+1);}
  for(const i of sorted)add(i.parent_id,i.id);for(const l of [...relations].sort((a,b)=>pair(a.from,a.to).localeCompare(pair(b.from,b.to))))add(l.from,l.to);
  const seen=new Set(),groups=[];
- for(const i of sorted){if(seen.has(i.id))continue;const group=[i.id];seen.add(i.id);for(let j=0;j<group.length;j++)for(const id of adj.get(group[j])){if(seen.has(id))continue;seen.add(id);group.push(id);}groups.push(arrange(group,adj,byId,childrenCount,[...edges.values()],aspect));}
+ for(const i of sorted){if(seen.has(i.id))continue;const group=[i.id];seen.add(i.id);for(let j=0;j<group.length;j++)for(const id of adj.get(group[j])){if(seen.has(id))continue;seen.add(id);group.push(id);}groups.push(arrange(group,adj,byId,childrenCount,[...edges.values()],aspect,scaleParents));}
  // Pack the largest groups first, centre each row and align the groups by their
  // hubs rather than collecting every independent card on the far left.
  groups.sort((a,b)=>Number(byId.get(b.hub).category==='world'&&byId.get(b.hub).title?.trim().toUpperCase()==='IVALIS')-Number(byId.get(a.hub).category==='world'&&byId.get(a.hub).title?.trim().toUpperCase()==='IVALIS')||b.local.length-a.local.length||stable(byId.get(a.hub),byId.get(b.hub)));

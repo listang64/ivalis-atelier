@@ -191,3 +191,23 @@ test('direct child counts enlarge the root and intermediate parents, capped at t
  const from={idea:{category:'world'},x:0,y:0,scale:3},to={idea:{category:'world'},x:1000,y:0,scale:1};
  assert.equal(wirePath(from,to),'M448 90 L1000 90');
 });
+
+test('roomy parent tiles enlarge in place with identical centre-to-centre connections',()=>{
+ const base={category:'world',state:'active',average:3,vote_count:1},ideas=[{...base,id:'root',title:'IVALIS',created_at:0},...Array.from({length:11},(_,i)=>({...base,id:'child'+i,parent_id:'root',created_at:i+1}))];
+ const before=layoutLore(ideas,[],{scaleParents:false}),after=layoutLore(ideas);
+ const relative=g=>g.links.map(({from,to})=>[to.idea.id,to.x-from.x,to.y-from.y]);
+ const a=relative(before),b=relative(after);
+ for(let i=0;i<a.length;i++){assert.equal(a[i][0],b[i][0]);assert.ok(Math.abs(a[i][1]-b[i][1])<.001);assert.ok(Math.abs(a[i][2]-b[i][2])<.001);}
+ assert.equal(after.boxes[0].scale,3);assertPlanarForest(after);
+});
+test('tight parent tiles only extend links enough to keep the cards apart',()=>{
+ const base={category:'world',state:'active',average:3,vote_count:1},ideas=[{...base,id:'root',title:'IVALIS',created_at:0},...Array.from({length:3},(_,i)=>({...base,id:'child'+i,parent_id:'root',created_at:i+1}))];
+ const before=layoutLore(ideas,[],{scaleParents:false}),after=layoutLore(ideas),distance=g=>Math.hypot(g.links[0].to.x-g.links[0].from.x,g.links[0].to.y-g.links[0].from.y);
+ assert.ok(distance(after)>=distance(before));assert.ok(distance(after)-distance(before)<100);assertPlanarForest(after);
+});
+test('wire glimmers use staggered stable timing and respect reduced motion',async()=>{
+ const {loreFlowTiming}=await import('./lore-map.js'),timings=Array.from({length:12},(_,i)=>loreFlowTiming('root','child'+i));
+ assert.ok(new Set(timings.map(t=>t.duration)).size>5);assert.ok(new Set(timings.map(t=>t.begin)).size>5);assert.deepEqual(loreFlowTiming('root','child3'),timings[3]);
+ for(const t of timings){assert.ok(parseFloat(t.duration)>=6&&parseFloat(t.duration)<13);assert.ok(parseFloat(t.begin)<=0);}
+ const css=readFileSync(new URL('./lore-map.css',import.meta.url),'utf8');assert.match(css,/prefers-reduced-motion:reduce[^}]*\.lore-wire-pulse\{display:none!important/);
+});
