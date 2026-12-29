@@ -255,7 +255,7 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 
 /* Type-specific outlines are fixed; the score pill still uses the vote tone. */
 .lore-tile[data-type=characters]{--lore-outline-tone:#b29aef}
-.lore-tile[data-type=monsters]{--lore-outline-tone:#47cdd5}
+.lore-tile[data-type=monsters]{--lore-outline-tone:#fff}
 .lore-tile[data-type=monsters]:not(.lore-awaiting),.lore-tile[data-type=monsters]:not(.lore-awaiting):hover{border-color:var(--lore-outline-tone)}
 .lore-tile[data-type=monsters] .lore-outline circle,.lore-tile[data-type=characters] .lore-hexagon-outline polygon{stroke:var(--lore-outline-tone)}
 .lore-tile[data-type=monsters][data-tone=top]{box-shadow:inset 0 0 12px color-mix(in srgb,var(--lore-outline-tone) 10%,transparent),0 0 16px color-mix(in srgb,var(--lore-outline-tone) 19%,transparent)}
@@ -281,7 +281,7 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 .lore-compact-filters{display:flex;align-items:center;gap:6px;min-width:0}
 .lore-compact-filters .lore-icon-filter{display:grid;place-items:center;flex:none;width:42px;height:42px;min-height:42px;padding:8px;border-radius:12px}
 .lore-compact-filters .lore-filter-icon{display:block;width:23px;height:23px;margin:0;border:0;border-radius:0;transform:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.lore-compact-filters [data-lore-filter="monsters"].active{color:#83e5e9}
+.lore-compact-filters [data-lore-filter="monsters"].active{color:#fff}
 .lore-compact-filters [data-lore-filter="characters"].active{color:#d6c3ff}
 .lore-compact-filters .lore-search-open{opacity:1;color:#e4d8ff}
 .lore-compact-filters .lore-search-chip{display:flex;align-items:center;gap:5px;flex:0 1 auto;min-width:0;max-width:230px;min-height:40px;padding:7px 9px;border-radius:12px;white-space:nowrap;overflow:hidden}
