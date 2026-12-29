@@ -306,3 +306,11 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 .lore-tile.lore-place .lore-outline{z-index:4}
 .lore-tile.lore-place .lore-outline rect,.lore-tile.lore-place .lore-outline circle,.lore-tile.lore-place .lore-hexagon-outline polygon{stroke-width:2.4;stroke-dasharray:3 5;stroke-linecap:round}
 .lore-tile.lore-place:not(.lore-awaiting) .lore-outline rect{animation:none}
+
+/* Location spotlight: almost-black non-place tiles and their wires keep
+   their coordinates and remain interactive. The existing fade applies. */
+#loreTree .lore-map-visibility.lore-place-filter-dim{filter:brightness(.18)}
+.lore-compact-filters .lore-place-filter.active{color:#f5efff;border-color:#c7b5ff}
+@media(max-width:600px){
+ #loreTree.lore-fullscreen .lore-world-filters .lore-search-chip{max-width:calc(100% - 225px)}
+}

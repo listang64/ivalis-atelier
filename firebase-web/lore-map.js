@@ -36,7 +36,7 @@ export function resizeLoreViewport(view,previous,next,layout){
 function mountLore(){
  const $=id=>document.getElementById(id),tree=$('loreTree'),form=$('loreForm'),modal=$('loreDialog'),detail=$('loreDetail'),status=$('loreStatus'),retry=$('loreRetry');
  form.elements.details.rows=9;
- let model=null,archived=false,sending=false,loading=null,category=null,selected=null,parentId=null,canvas=null,stage=null,layout=null,view={x:0,y:0,s:1},focusNext=null,editing=null,fullscreen=false,mapAspect=null,spotlightId=null,spotlightIds=null,searchQuery="",searchIds=null,cameraSequence=0;
+ let model=null,archived=false,sending=false,loading=null,category=null,selected=null,parentId=null,canvas=null,stage=null,layout=null,view={x:0,y:0,s:1},focusNext=null,editing=null,fullscreen=false,mapAspect=null,spotlightId=null,spotlightIds=null,searchQuery="",searchIds=null,placesOnly=false,placeIds=null,cameraSequence=0;
  const enabledTypes=new Set(worldTypes);
  const visible=()=>location.hash==='#lore'&&!document.hidden;
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -241,7 +241,9 @@ function mountLore(){
  document.addEventListener('click',e=>{if(spotlightId&&visible()&&!e.composedPath().includes(tree)&&!e.target.closest('dialog'))clearSpotlight();});
  function highlightBranch(id){spotlightId=id;applyTypeFilters();}
  function selectTile(id){if(spotlightId===id){openDetail(id);return;}highlightBranch(id);}
- function spotlightDim(id){return searchIds? !searchIds.has(id):!!spotlightIds&&!spotlightIds.has(id);}
+ // The place filter is a lighting filter, not a layout/category filter.
+ function dimAmount(id){if(placeIds&&!placeIds.has(id))return .18;if(searchIds)return searchIds.has(id)?1:.32;if(placeIds)return 1;return spotlightIds&&!spotlightIds.has(id) ? .32 : 1;}
+ function setMapDim(n,amount){n.classList.toggle('lore-spotlight-dim',amount===.32);n.classList.toggle('lore-place-filter-dim',amount===.18);}
  function ideaVisible(id,type){return category!=='world'||enabledTypes.has(type);}
 
  function syncFullscreen(){
@@ -351,27 +353,31 @@ function mountLore(){
  function setMapVisibility(n,shown,animate){n.classList.add('lore-map-visibility');n.classList.toggle('lore-no-fade',!animate);n.classList.toggle('lore-map-hidden',!shown);if(n.tagName.toLowerCase()==='button'){n.tabIndex=shown?0:-1;if(shown)n.removeAttribute('aria-hidden');else n.setAttribute('aria-hidden','true');}}
  function applyTypeFilters(animate=true){hideMapPreview();if(!stage)return;animate=animate&&!motionReduced();
   searchIds=searchQuery?new Set(subset(category).filter(i=>matchesLoreSearch(i,searchQuery)).map(i=>i.id)):null;
+  placeIds=placesOnly?new Set(subset(category).filter(i=>i.is_place===true).map(i=>i.id)):null;
+  const placeButton=$('lorePlacesFilter');if(placeButton){placeButton.classList.toggle('active',placesOnly);placeButton.setAttribute('aria-pressed',String(placesOnly));}
   if(spotlightId){const chosen=subset(category).find(i=>i.id===spotlightId);if(!chosen||!ideaVisible(chosen.id,chosen.category))spotlightId=spotlightIds=null;else spotlightIds=new Set(loreBranch(subset(category),spotlightId).map(i=>i.id));}else spotlightIds=null;
 
   for(const b of tree.querySelectorAll('[data-lore-filter]')){const on=enabledTypes.has(b.dataset.loreFilter);b.setAttribute('aria-pressed',String(on));b.classList.toggle('active',on);}
-  for(const n of stage.querySelectorAll('.lore-tile,.lore-photo-badge')){const id=n.dataset.idea??n.dataset.photoIdea;setMapVisibility(n,ideaVisible(id,n.dataset.type),animate);n.classList.toggle('lore-spotlight-dim',spotlightDim(id));if(n.dataset.idea)n.setAttribute('aria-pressed',String(spotlightId===id));
+  for(const n of stage.querySelectorAll('.lore-tile,.lore-photo-badge')){const id=n.dataset.idea??n.dataset.photoIdea;setMapVisibility(n,ideaVisible(id,n.dataset.type),animate);setMapDim(n,dimAmount(id));if(n.dataset.idea)n.setAttribute('aria-pressed',String(spotlightId===id));
 
   }
-  for(const path of stage.querySelectorAll('[data-from-type]')){setMapVisibility(path,ideaVisible(path.dataset.fromId,path.dataset.fromType)&&ideaVisible(path.dataset.toId,path.dataset.toType),animate);path.classList.toggle('lore-spotlight-dim',spotlightDim(path.dataset.fromId)||spotlightDim(path.dataset.toId));}
-  loadTileArt();const now=performance.now();for(const wire of flowWires){const alpha=ideaVisible(wire.fromId,wire.fromType)&&ideaVisible(wire.toId,wire.toType)?(spotlightDim(wire.fromId)||spotlightDim(wire.toId) ? 0.32 : 1):0;if(!animate){wire.targetAlpha=alpha;wire.fadeStart=undefined;}else if(wire.targetAlpha!==alpha){wire.fromAlpha=flowAlpha(wire,now);wire.targetAlpha=alpha;wire.fadeStart=now;}}
+  for(const path of stage.querySelectorAll('[data-from-type]')){setMapVisibility(path,ideaVisible(path.dataset.fromId,path.dataset.fromType)&&ideaVisible(path.dataset.toId,path.dataset.toType),animate);setMapDim(path,Math.min(dimAmount(path.dataset.fromId),dimAmount(path.dataset.toId)));}
+  loadTileArt();const now=performance.now();for(const wire of flowWires){const alpha=ideaVisible(wire.fromId,wire.fromType)&&ideaVisible(wire.toId,wire.toType)?Math.min(dimAmount(wire.fromId),dimAmount(wire.toId)):0;if(!animate){wire.targetAlpha=alpha;wire.fadeStart=undefined;}else if(wire.targetAlpha!==alpha){wire.fromAlpha=flowAlpha(wire,now);wire.targetAlpha=alpha;wire.fadeStart=now;}}
   renderBreadcrumb();renderSearchChip();
  }
  function filterIcon(kind){const icon=svg('svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');icon.classList.add('lore-filter-icon');const paths={
    world:['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z','M2 12h20M12 2c5 5.5 5 14.5 0 20M12 2c-5 5.5-5 14.5 0 20'],
    monsters:['M8.2 14c-2.8 2-3.1 6.7.7 6.7 1.4 0 2.2-1.1 3.1-1.1s1.7 1.1 3.1 1.1c3.8 0 3.5-4.7.7-6.7-1.7-1.3-2.4-2.5-3.8-2.5S9.9 12.7 8.2 14Z','M4.6 7.5c2-1 4.2 2.9 2.2 4s-4.2-2.9-2.2-4ZM9.1 3.4c2.4-.2 3.1 4.7.7 5s-3.1-4.7-.7-5ZM14.9 3.4c-2.4-.2-3.1 4.7-.7 5s3.1-4.7.7-5ZM19.4 7.5c-2-1-4.2 2.9-2.2 4s4.2-2.9 2.2-4Z'],
    characters:['M12 3.2a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4ZM4.8 21v-2.3a7.2 7.2 0 0 1 14.4 0V21Z'],
+   places:['M12 22S4.5 13.5 4.5 9.5a7.5 7.5 0 1 1 15 0C19.5 13.5 12 22 12 22Z','M12 6.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'],
    search:['M10.5 3.5a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM15.6 15.6l5 5']
   };for(const d of paths[kind]){const p=svg('path');p.setAttribute('d',d);icon.append(p);}return icon;}
- function typeFilters(){const bar=el('div',null,'lore-type-filters lore-compact-filters');bar.setAttribute('role','group');bar.setAttribute('aria-label','Filtres de la carte');if(category==='world')for(const kind of worldTypes){const b=button(null,()=>{if(enabledTypes.has(kind))enabledTypes.delete(kind);else enabledTypes.add(kind);applyTypeFilters();},'lore-type-filter lore-icon-filter');b.dataset.loreFilter=kind;b.setAttribute('aria-label',sectionLabel(kind));b.title=sectionLabel(kind);b.append(filterIcon(kind));bar.append(b);}
+ function typeFilters(){const bar=el('div',null,'lore-type-filters lore-compact-filters');bar.setAttribute('role','group');bar.setAttribute('aria-label','Filtres de la carte');bar.classList.toggle('lore-world-filters',category==='world');if(category==='world')for(const kind of worldTypes){const b=button(null,()=>{if(enabledTypes.has(kind))enabledTypes.delete(kind);else enabledTypes.add(kind);applyTypeFilters();},'lore-type-filter lore-icon-filter');b.dataset.loreFilter=kind;b.setAttribute('aria-label',sectionLabel(kind));b.title=sectionLabel(kind);b.append(filterIcon(kind));bar.append(b);}
+  const place=button(null,()=>{placesOnly=!placesOnly;spotlightId=spotlightIds=null;applyTypeFilters();},'lore-type-filter lore-icon-filter lore-place-filter');place.id='lorePlacesFilter';place.title='Mettre en lumière uniquement les lieux';place.setAttribute('aria-label','Lieux');place.setAttribute('aria-pressed',String(placesOnly));place.append(filterIcon('places'));bar.append(place);
   const search=button(null,openSearch,'lore-type-filter lore-icon-filter lore-search-open');search.id='loreSearchOpen';search.title='Rechercher dans le Lore';search.setAttribute('aria-label',search.title);search.setAttribute('aria-haspopup','dialog');search.setAttribute('aria-controls',searchDialog.id);search.append(filterIcon('search'));bar.append(search);return bar;}
  function renderSearchChip(){const bar=tree.querySelector('.lore-compact-filters');if(!bar)return;let chip=bar.querySelector('.lore-search-chip');const open=$('loreSearchOpen');open?.classList.toggle('active',!!searchQuery);if(!searchQuery){chip?.remove();return;}
   if(!chip){chip=button(null,()=>{setSearch('');$('loreSearchOpen')?.focus({preventScroll:true});},'lore-search-chip lore-type-filter active');chip.append(el('span',null,'lore-search-chip-label'),el('span',null,'lore-search-chip-count'),el('span','×','lore-search-chip-close'));bar.append(chip);}
-  const count=subset(category).filter(i=>searchIds?.has(i.id)&&ideaVisible(i.id,i.category)).length;chip.querySelector('.lore-search-chip-label').textContent=searchQuery;chip.querySelector('.lore-search-chip-count').textContent=String(count);chip.setAttribute('aria-label','Retirer le filtre '+searchQuery+' ('+count+' résultat'+(count===1?'':'s')+')');chip.title=chip.getAttribute('aria-label');
+  const count=subset(category).filter(i=>searchIds?.has(i.id)&&(!placeIds||placeIds.has(i.id))&&ideaVisible(i.id,i.category)).length;chip.querySelector('.lore-search-chip-label').textContent=searchQuery;chip.querySelector('.lore-search-chip-count').textContent=String(count);chip.setAttribute('aria-label','Retirer le filtre '+searchQuery+' ('+count+' résultat'+(count===1?'':'s')+')');chip.title=chip.getAttribute('aria-label');
  }
 
  function render(reset=false){
