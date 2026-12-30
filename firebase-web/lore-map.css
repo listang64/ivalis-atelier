@@ -94,11 +94,11 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 .lore-map-photo-preview:not([open]){display:none}
 .lore-map-photo-preview::backdrop{background:#08080d}
 .lore-map-photo-close{position:relative;width:100%;height:100%;display:grid;place-items:center;overflow:hidden;padding:0;border:0;border-radius:0;background:transparent;color:inherit;cursor:zoom-out;touch-action:manipulation;-webkit-touch-callout:none}
-.lore-map-photo-close:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
-.lore-map-photo-close img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;user-select:none;-webkit-user-select:none}
-.lore-map-photo-close strong,.lore-map-photo-hint{position:absolute;z-index:1;top:max(10px,env(safe-area-inset-top));padding:.4rem .65rem;background:#11111bd9;border-radius:8px;font-size:.8rem;pointer-events:none}
-.lore-map-photo-close strong{left:max(10px,env(safe-area-inset-left));max-width:calc(100% - 115px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.lore-map-photo-hint{right:max(10px,env(safe-area-inset-right))}
+.lore-map-photo-close:focus-visible{outline:none;box-shadow:none}
+.lore-map-photo-close img{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;object-fit:contain;display:block;user-select:none;-webkit-user-select:none}
+.lore-map-photo-close strong{position:absolute;z-index:1;top:max(14px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));padding:0;background:none;color:#fff;text-align:left;font-size:2.4rem;line-height:1.13;white-space:normal;overflow-wrap:anywhere;text-shadow:0 2px 5px #000,0 5px 15px #000c;pointer-events:none}
+.lore-map-photo-close:focus-visible strong{text-shadow:0 2px 5px #000,0 5px 15px #000c,0 0 2px #fff}
+.lore-map-photo-close>.lore-byline{position:relative;z-index:1;pointer-events:none}
 #loreDetail .lore-illustration{margin:.5rem 0 1rem}.lore-create-prompt{justify-self:start;min-height:44px;color:#ddd0ff;border-color:#706099}.lore-copy-field{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
 
 /* The illustration stays at the top while editing/copy actions sit together below. */

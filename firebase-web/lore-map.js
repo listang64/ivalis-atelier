@@ -159,10 +159,10 @@ function mountLore(){
  }
 
  let thumbnailURL=null,thumbSequence=0,largeURL=null,largeSequence=0;
- const imageDialog=el('dialog',null,'lore-image-viewer'),imageViewerClose=button('×',()=>imageDialog.close(),'lore-image-close'),largeImage=el('img'),largeStatus=el('p','Chargement…','lore-byline');
- imageDialog.setAttribute('aria-label','Illustration agrandie');imageViewerClose.setAttribute('aria-label','Fermer l’illustration');imageDialog.append(imageViewerClose,largeStatus,largeImage);document.body.append(imageDialog);
- imageDialog.addEventListener('close',()=>{largeSequence++;if(largeURL)URL.revokeObjectURL(largeURL);largeURL=null;largeImage.removeAttribute('src');});
- imageDialog.addEventListener('click',e=>{if(e.target===imageDialog)imageDialog.close();});
+ const imageDialog=el('dialog',null,'lore-image-viewer lore-map-photo-preview'),imageViewerClose=button(null,()=>imageDialog.close(),'lore-map-photo-close'),largeImage=el('img'),largeTitle=el('strong'),largeStatus=el('span','Chargement…','lore-byline');
+ largeTitle.id='loreLargePhotoTitle';imageDialog.setAttribute('aria-labelledby',largeTitle.id);imageViewerClose.setAttribute('aria-label','Fermer l’illustration');imageViewerClose.autofocus=true;largeImage.draggable=false;imageViewerClose.append(largeImage,largeTitle,largeStatus);imageDialog.append(imageViewerClose);document.body.append(imageDialog);
+ imageDialog.addEventListener('close',()=>{largeSequence++;if(largeURL)URL.revokeObjectURL(largeURL);largeURL=null;largeImage.removeAttribute('src');document.documentElement.classList.remove('lore-photo-active');});
+ imageDialog.addEventListener('contextmenu',e=>{e.preventDefault();imageDialog.close();});
  const configDialog=el('dialog',null,'lore-image-config'),configForm=el('form'),configStatus=el('p',null,'lore-image-status');
  configDialog.setAttribute('aria-label','Connecter Cloudinary');configForm.append(el('h2','Connecter Cloudinary'),el('p','Une seule fois pour Nico et Ben. Les identifiants sont chiffrés sur le serveur et ne sont jamais affichés dans l’Atelier.'));
  const keyLink=el('a','Ouvrir les clés API Cloudinary');keyLink.href='https://console.cloudinary.com/settings/api-keys';keyLink.target='_blank';keyLink.rel='noopener noreferrer';configForm.append(keyLink);
@@ -173,8 +173,8 @@ function mountLore(){
  // Map badges are siblings rather than nested interactive buttons, with a
  // screen-space preview so the image never inherits the graph's zoom.
  const mapPreview=el('dialog',null,'lore-map-photo-preview'),mapPreviewTitle=el('strong'),mapPreviewImage=el('img'),mapPreviewStatus=el('span','Chargement…','lore-byline');
- const mapPreviewClose=button(null,()=>hideMapPreview(true),'lore-map-photo-close'),mapPreviewHint=el('span','× Fermer','lore-map-photo-hint');
- mapPreview.id='loreMapPhotoPreview';mapPreview.setAttribute('aria-label','Aperçu de l’illustration');mapPreviewClose.setAttribute('aria-label','Fermer l’aperçu');mapPreviewClose.autofocus=true;mapPreviewImage.draggable=false;mapPreviewTitle.id='loreMapPhotoTitle';mapPreview.setAttribute('aria-labelledby',mapPreviewTitle.id);mapPreviewClose.append(mapPreviewImage,mapPreviewTitle,mapPreviewStatus,mapPreviewHint);mapPreview.append(mapPreviewClose);document.body.append(mapPreview);
+ const mapPreviewClose=button(null,()=>hideMapPreview(true),'lore-map-photo-close');
+ mapPreview.id='loreMapPhotoPreview';mapPreview.setAttribute('aria-label','Aperçu de l’illustration');mapPreviewClose.setAttribute('aria-label','Fermer l’aperçu');mapPreviewClose.autofocus=true;mapPreviewImage.draggable=false;mapPreviewTitle.id='loreMapPhotoTitle';mapPreview.setAttribute('aria-labelledby',mapPreviewTitle.id);mapPreviewClose.append(mapPreviewImage,mapPreviewTitle,mapPreviewStatus);mapPreview.append(mapPreviewClose);document.body.append(mapPreview);
  let previewAnchor=null,previewSequence=0,previewURL=null,lastMouse=null,dismissedAt=null;
  function hideMapPreview(restoreFocus=false){
   if(!previewAnchor&&!mapPreview.open)return;
@@ -311,7 +311,7 @@ function mountLore(){
   if(detail.open&&selected!==id)return;
   await refresh(detail.open&&selected===id);
  }
- async function showLarge(i){const seq=++largeSequence;imageDialog.showModal();largeImage.alt='Illustration de '+i.title;largeStatus.textContent='Chargement…';largeImage.hidden=true;try{const blob=await (await imageRequest(i.id)).blob();if(!imageDialog.open||seq!==largeSequence)return;largeURL=URL.createObjectURL(blob);largeImage.src=largeURL;largeImage.hidden=false;largeStatus.textContent='';}catch(e){if(imageDialog.open&&seq===largeSequence)largeStatus.textContent=e.message;}}
+ async function showLarge(i){const seq=++largeSequence;largeTitle.textContent=i.title;document.documentElement.classList.add('lore-photo-active');imageDialog.showModal();largeImage.alt='Illustration de '+i.title;largeStatus.textContent='Chargement…';largeImage.hidden=true;try{const blob=await (await imageRequest(i.id)).blob();if(!imageDialog.open||seq!==largeSequence)return;largeURL=URL.createObjectURL(blob);largeImage.src=largeURL;largeImage.hidden=false;largeStatus.textContent='';}catch(e){if(imageDialog.open&&seq===largeSequence)largeStatus.textContent=e.message;}}
  function releaseThumb(){thumbSequence++;if(thumbnailURL)URL.revokeObjectURL(thumbnailURL);thumbnailURL=null;}
  detail.addEventListener('close',releaseThumb);
  // The visible illustration is just the picture, with a large clickable target.
@@ -655,12 +655,19 @@ function mountLore(){
  chatForm.onsubmit=e=>{e.preventDefault();void sendChat(chatText.value.trim());};
  async function sendChat(message,quick=false){
   if(!chatIdea||!detail.open||chatSending||chatForm.hidden||!message)return;
-  const id=chatIdea,session=chatSession,key=id+(quick?':thumb':'');let attempt=attempts.get(key);if(!attempt||attempt.message!==message){attempt={message,message_id:crypto.randomUUID()};attempts.set(key,attempt);}
-  chatSending=true;chatSend.disabled=true;chatThumb.disabled=true;chatText.disabled=true;chatError.textContent='';
-  try{await api('/'+id,'PATCH',{action:'chat_send',...attempt});attempts.delete(key);if(!quick)drafts.delete(id);
-   if(session!==chatSession||!detail.open)return;if(!quick)chatText.value='';await loadChat({bottom:true});
+  const id=chatIdea,session=chatSession,key=id+(quick?':thumb':''),sentDraft=chatText.value;let attempt=attempts.get(key);if(!attempt||attempt.message!==message){attempt={message,message_id:crypto.randomUUID()};attempts.set(key,attempt);}
+  // Keep the text field enabled: disabling it dismisses the iPad/iPhone
+  // keyboard and loses the caret. Focus synchronously inside the send gesture.
+  chatSending=true;chatSend.disabled=true;chatThumb.disabled=true;chatError.textContent='';
+  if(!quick&&chatVisible())chatText.focus({preventScroll:true});
+  try{await api('/'+id,'PATCH',{action:'chat_send',...attempt});attempts.delete(key);
+   if(!quick){const same=session===chatSession&&detail.open,draft=same?chatText.value:(drafts.get(id)??'');
+    // Keep characters typed while waiting. Remove only the already-sent prefix.
+    const next=draft===sentDraft?'':draft.startsWith(sentDraft)?draft.slice(sentDraft.length):draft;
+    if(next)drafts.set(id,next);else drafts.delete(id);if(same)chatText.value=next;}
+   if(session!==chatSession||!detail.open)return;await loadChat({bottom:true});
   }catch(e){if(session===chatSession)chatError.textContent=e.message||'Message non envoyé. Réessaie.';}
-  finally{if(session===chatSession){chatSending=false;chatSend.disabled=false;chatThumb.disabled=false;chatText.disabled=false;}}
+  finally{if(session===chatSession){chatSending=false;chatSend.disabled=false;chatThumb.disabled=false;}}
  }
  async function reactTo(m){
   if(!chatIdea||!detail.open||chatForm.hidden)return;const id=chatIdea,session=chatSession,key=id+':'+m.id;if(reacting.has(key))return;
