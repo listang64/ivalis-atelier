@@ -43,3 +43,10 @@ test('question groups: linked owner, stable retry, answers only once validated, 
 });
 
 test('MCP can create a linked lore idea without modifying the parent',async()=>{const p=await callTool('create_lore',{request_id:'linked-root',category:'monsters',title:'Origin',rating:4},muse);const c=await callTool('create_lore',{request_id:'linked-child',category:'monsters',title:'Linked',rating:5,parent_id:p.id},muse);const l=await callTool('list_lore',{category:'monsters'},muse);assert.equal(l.ideas.find(i=>i.id===c.id).parent_id,p.id);assert.equal(l.ideas.find(i=>i.id===p.id).rev,1);await assert.rejects(()=>callTool('create_lore',{request_id:'linked-wrong',category:'scenarios',title:'Wrong',rating:3,parent_id:p.id},muse));});
+
+test('MCP can store long lore descriptions with no old 4000-character cap',async()=>{
+ const details='Ancient fantasy prose. '.repeat(350).trim();
+ const idea=await callTool('create_lore',{request_id:'long-lore-test',category:'world',title:'Long lore',details,rating:5},muse);
+ const updated=await callTool('update_lore',{id:idea.id,rev:1,details:details+' Added.'},muse);
+ assert.equal(updated.changed,true);assert.equal((await callTool('list_lore',{},muse)).ideas.find(i=>i.id===idea.id).details,details+' Added.');
+});

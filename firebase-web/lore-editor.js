@@ -26,7 +26,7 @@ export function serializeLoreRows(rows){
 export function createLoreEditor({form,field,dialog}){
  const doc=form.ownerDocument,el=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
  const button=(label,action,cls)=>{const b=el('button',cls,label);b.type='button';b.addEventListener('click',action);return b;};
- const originalLabel=field.closest('label');originalLabel.hidden=true;
+ const originalLabel=field.closest('label');originalLabel.hidden=true;field.removeAttribute('maxlength');
  const section=el('section','lore-structured-editor'),header=el('header','lore-editor-top'),label=el('span',null,'L’idée'),list=el('div','lore-editor-list'),add=button('＋ En-tête',()=>openHeading(),'lore-add-heading');
  label.id='loreEditorLabel';list.id='loreEditorRows';list.setAttribute('role','group');list.setAttribute('aria-labelledby',label.id);add.id='loreAddHeading';add.title='Insérer un en-tête à l’endroit du curseur';add.setAttribute('aria-haspopup','dialog');header.append(label,add);section.append(header,list);originalLabel.before(section);
  const hint=el('small','lore-editor-hint','Entrée : nouvelle puce.');section.append(hint);
@@ -44,7 +44,7 @@ export function createLoreEditor({form,field,dialog}){
   if(rows.at(-1)?.kind==='heading')rows.push(row());
  }
  function removeEmptyBeforeHeadings(){
-  rows=rows.filter((r,i)=>!(r.kind==='bullet'&&!r.text.trim()&&rows.slice(i+1).find(x=>x.kind==='heading'||x.text.trim())?.kind==='heading'));
+  let nextIsHeading=false;const kept=[];for(let i=rows.length-1;i>=0;i--){const r=rows[i];if(r.kind==='heading'){nextIsHeading=true;kept.push(r);}else if(r.text.trim()){nextIsHeading=false;kept.push(r);}else if(!nextIsHeading)kept.push(r);}rows=kept.reverse();
  }
  function fit(t){t.style.height='auto';t.style.height=Math.max(26,t.scrollHeight)+'px';}
  function sync(){
@@ -52,8 +52,6 @@ export function createLoreEditor({form,field,dialog}){
   // Opening a legacy idea or saving only its metadata must not rewrite its
   // existing description or reset anybody's vote.
   field.value=formatted===initialCanonical?initial:formatted;
-  const count=formatted.length;hint.textContent=count>4000?'Texte trop long ('+count+'/4000).':'Entrée : nouvelle puce.';
-  hint.classList.toggle('lore-editor-error',count>4000);
  }
  function focus(id,pos=0){
   const t=list.querySelector('textarea[data-row="'+id+'"]');
@@ -142,5 +140,5 @@ export function createLoreEditor({form,field,dialog}){
  dialog.addEventListener('close',()=>{if(headingDialog.open)headingDialog.close();});
  return {reset(value='',fresh=false){initial=String(value??'');rows=loreRows(initial).map(x=>row(x.kind,x.text,false));removeEmptyBeforeHeadings();pad();initialCanonical=serializeLoreRows(rows);lastId=rows.find(x=>x.kind==='bullet')?.id??null;render();if(fresh)field.value=initialCanonical;},
   resize(){for(const t of list.querySelectorAll('textarea'))fit(t);},
-  value(){sync();return field.value;},valid(){return field.value.length<=4000;}};
+  value(){sync();return field.value;}};
 }

@@ -274,3 +274,15 @@ test('existing world idea changes type without losing its identity, image, desce
  assert.equal((await get(n,path,'PUT',{title:'Idea type',details:'Test',category:'world',rev:2})).changed,true);
  const nucleus=await make('IVALIS','world');assert.equal((await call(n,'/api/lore/'+nucleus.id,'PUT',{title:'IVALIS',details:'Test',category:'monsters',rev:1})).status,400);
 });
+
+test('long Lore text creates and edits without the old character ceiling; storage constraint never truncates',async()=>{
+ const original='Une longue légende ancienne. '.repeat(700).trim(),changed=original+' Une nouvelle phrase.';
+ assert.ok(original.length>4000);
+ const created=await call(n,'/api/lore','POST',{title:'Long lore',category:'world',details:original,rating:5});assert.equal(created.status,201);
+ const {id}=await created.json(),path='/api/lore/'+id;
+ await call(b,path,'PATCH',{action:'vote',rating:4});
+ const edit=await call(n,path,'PUT',{title:'Long lore',details:changed,rev:1});assert.equal(edit.status,200);assert.equal((await edit.json()).vote_preserved,true);
+ const peer=(await get(b,'/api/lore')).ideas.find(i=>i.id===id);assert.equal(peer.details,changed);assert.equal(peer.review.details.length,changed.length);assert.equal(peer.own_rating,null);
+ assert.equal((await call(n,path,'PUT',{title:'Long lore',details:'é'.repeat(300000),rev:2})).status,413);
+ assert.equal((await get(n,'/api/lore')).ideas.find(i=>i.id===id).details,changed);
+});

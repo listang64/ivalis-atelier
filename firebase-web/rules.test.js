@@ -230,3 +230,12 @@ test('world type changes are permitted only for members within the same map, pre
  const nucleus=await make('IVALIS','world'),nr=(await getDoc(doc(n,'lore_ideas',nucleus))).data();
  await assertFails(setDoc(doc(n,'lore_ideas',nucleus),{...nr,category:'monsters',edit_rev:2,vote_round:1}));
 });
+
+test('long lore descriptions and review masks save under member rules, without opening access',async()=>{
+ const details='Une légende avec de nombreux détails. '.repeat(700).trim(),changed=details+' Un autre paragraphe.';
+ const created=await call(a,'/api/lore','POST',{title:'Long description',category:'world',details,rating:4});assert.equal(created.status,201,await created.clone().text());
+ const {id}=await created.json(),path='/api/lore/'+id;await call(c,path,'PATCH',{action:'vote',rating:3});
+ const edited=await call(c,path,'PUT',{title:'Long description',details:changed,rev:1});assert.equal(edited.status,200,await edited.clone().text());
+ const row=(await getDoc(doc(n,'lore_ideas',id))).data();assert.equal(row.details,changed);assert.equal(row.review_changes.nico.details.length,changed.length);
+ await assertFails(setDoc(doc(x,'lore_ideas',id),{...row,details:'Unauthorized',edit_rev:3,vote_round:2}));
+});

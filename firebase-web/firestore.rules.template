@@ -56,13 +56,13 @@ service cloud.firestore {
       allow get: if writer();
       allow update: if writer() && text(request.resource.data.contents,700000) && request.resource.data.rev == resource.data.rev + 1 && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contents','rev']);
     }
-    function validIdea(d,id) { return d.id == id && d.category in ['world','characters','monsters','scenarios','other'] && text(d.title,100) && d.title.size() > 0 && text(d.details,4000) && d.author in ['Nico','Ben'] && d.created_at is int && d.state in ['active','archived','deleted'] && d.edit_rev is int && d.get('is_place',false) is bool; }
+    function validIdea(d,id) { return d.id == id && d.category in ['world','characters','monsters','scenarios','other'] && text(d.title,100) && d.title.size() > 0 && d.details is string && d.author in ['Nico','Ben'] && d.created_at is int && d.state in ['active','archived','deleted'] && d.edit_rev is int && d.get('is_place',false) is bool; }
     function loreRound(d) { return d.get('vote_round', 0); }
     function loreEdit(d, old) { return loreRound(d) is int && loreRound(d) == loreRound(old) + 1 && (d.title != old.title || d.details != old.details || d.category != old.category); }
     function validReviewPart(p) {
       return p is map && p.keys().hasOnly(['title','details','removed']) &&
         text(p.title,100) && p.title.matches('[01]*') &&
-        text(p.details,4000) && p.details.matches('[01]*') && p.removed is bool;
+        p.details is string && p.details.matches('[01]*') && p.removed is bool;
     }
     function validLoreReview(d) {
       return d.review_changes is map && d.review_changes.keys().hasOnly(['round','nico','ben','actor']) &&

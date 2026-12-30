@@ -471,3 +471,11 @@ test('one watercolor envelope per connected component, never overlapping neighbo
  }
  for(let i=0;i<washes.length;i++)for(let j=i+1;j<washes.length;j++){const a=washes[i].bounds,b=washes[j].bounds;assert.ok(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y);}
 });
+
+test('large rewritten descriptions avoid quadratic diff allocations and keep exact mask offsets',async()=>{
+ const {nextLoreReview,loreDetailsFit}=await import('./lore-review.js');
+ const before='Début '+('ancien texte ').repeat(3000)+' fin',after='Début '+('nouveau contenu ').repeat(3000)+' fin';
+ assert.equal(loreDetailsFit(after),true);assert.equal(loreDetailsFit('é'.repeat(300000)),false);
+ const result=nextLoreReview({title:'Lore',details:before},{title:'Lore',details:after},{},'nico');
+ assert.equal(result.ben.details.length,after.length);assert.equal(result.nico.details.length,after.length);assert.ok(result.ben.details.startsWith('000000'));assert.ok(result.ben.details.endsWith('0000'));assert.ok(result.ben.details.includes('1'));assert.ok(!result.nico.details.includes('1'));
+});

@@ -2,6 +2,10 @@
 // like String.slice, so punctuation, accents, and emoji are rendered faithfully.
 const roles=['nico','ben'];
 const fields=['title','details'];
+// Firestore documents cannot exceed 1 MiB. Reserve enough space for both
+// UTF-16 review masks and metadata even before the first edit.
+export const loreDetailsFit=value=>typeof value==='string'&&new TextEncoder().encode(value.trim()).length+2*value.trim().length<=1048576-4096;
+export const loreStorageError='Cette fiche dépasse la capacité de stockage. Répartis le texte entre plusieurs idées.';
 const tokenize=text=>text.match(/[\p{L}\p{M}\p{N}]+|\s+|[^\p{L}\p{M}\p{N}\s]/gu)??[];
 const offsets=tokens=>{let pos=0;return tokens.map(t=>{const start=pos;pos+=t.length;return start;});};
 const validMask=(mask,text)=>typeof mask==='string'&&mask.length===text.length&&/^[01]*$/.test(mask)?mask:'0'.repeat(text.length);
@@ -13,7 +17,16 @@ function changes(before,after,masks,actor){
  const a=allA.slice(left,allA.length-right),b=allB.slice(left,allB.length-right);
  // Longest common subsequence of words and punctuation; unchanged tokens retain
  // their existing review marks, while inserted/replaced words belong to this edit.
- const width=b.length+1,dp=new Uint16Array((a.length+1)*width);
+ const width=b.length+1,cells=(a.length+1)*width;
+ // Keep the exact diff for ordinary edits. For an enormous replacement,
+ // never allocate a quadratic table: retain the common ends and mark only
+ // the changed middle as requiring review.
+ if(cells>4_000_000){
+  const start=ai[left]??before.length,end=right?ai[allA.length-right]:before.length;
+  const middle=b.join('');
+  return {masks:Object.fromEntries(roles.map(r=>[r,masks[r].slice(0,start)+(r!==actor?'1':'0').repeat(middle.length)+masks[r].slice(end)])),removed:a.join('').trim().length>0&&!middle.trim()};
+ }
+ const dp=new Uint16Array(cells);
  for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)
   dp[i*width+j]=a[i]===b[j]?1+dp[(i+1)*width+j+1]:Math.max(dp[(i+1)*width+j],dp[i*width+j+1]);
  const out=Object.fromEntries(roles.map(r=>[r,[masks[r].slice(0,ai[left]??before.length)]]));let i=0,j=0,removed=false,inserted=false;
