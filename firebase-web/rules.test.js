@@ -176,3 +176,38 @@ test('idea read receipts belong to the viewer and acknowledge only the displayed
  assert.equal((await (await call(a,path)).json()).idea.unread_idea,false);
  assert.ok((await (await call(a,path)).json()).idea.review);
 });
+
+test('chat retention waits for 30 and both readers; removes exactly ten and protects newer messages',async()=>{
+ const p=await call(a,'/api/lore','POST',{category:'world',title:'Retention fictive',details:'Test',rating:5}),id=(await p.json()).id,path='/api/lore/'+id,ids=[];
+ const send=async i=>{const message_id=crypto.randomUUID();ids.push(message_id);const r=await call(i%2?a:c,path,'PATCH',{action:'chat_send',message:'Message '+i,message_id});assert.equal(r.status,201,await r.clone().text());};
+ const prune=async who=>{const r=await call(who,path,'PATCH',{action:'chat_prune'});assert.equal(r.status,200,await r.clone().text());return (await r.json()).removed;};
+ for(let i=1;i<=29;i++)await send(i);
+ assert.equal(await prune(a),0);
+ await send(30);
+ await call(a,path,'PATCH',{action:'chat_seen',message_id:ids[9]});
+ assert.equal(await prune(a),0); // Ben has not read the oldest batch.
+ assert.equal((await (await call(a,path)).json()).messages.length,30);
+ await assertFails(runTransaction(n,async tr=>{tr.delete(doc(n,'lore_chat_messages',ids[0]));}));
+ await assertFails(runTransaction(x,async tr=>{tr.delete(doc(x,'lore_chat_messages',ids[0]));}));
+ await call(c,path,'PATCH',{action:'chat_seen',message_id:ids[8]});
+ await call(c,path,'PATCH',{action:'chat_react',message_id:ids[0],liked:true});
+ await call(a,path,'PATCH',{action:'chat_react',message_id:ids[0],liked:true});
+ assert.equal(await prune(a),10);
+ let data=await (await call(a,path)).json();
+ assert.deepEqual(data.messages.map(m=>m.seq),Array.from({length:20},(_,i)=>i+11));
+ assert.equal((await getDoc(doc(n,'lore_chat_reactions',id+'_'+ids[0]+'_nico'))).exists(),false);
+ assert.equal((await getDoc(doc(n,'lore_chat_reactions',id+'_'+ids[0]+'_ben'))).exists(),false);
+ assert.equal((await getDoc(doc(n,'lore_chat_retention',id))).data().through_seq,10);
+ assert.equal(await prune(c),0);
+ await assertFails(runTransaction(n,async tr=>{tr.delete(doc(n,'lore_chat_messages',ids[10]));}));
+ await assertFails(getDoc(doc(x,'lore_chat_retention',id)));
+ for(let i=31;i<=40;i++)await send(i);
+ await call(a,path,'PATCH',{action:'chat_seen',message_id:ids[19]});
+ await call(c,path,'PATCH',{action:'chat_seen',message_id:ids[18]});
+ assert.equal(await prune(c),10);
+ data=await (await call(c,path)).json();
+ assert.deepEqual(data.messages.map(m=>m.seq),Array.from({length:20},(_,i)=>i+21));
+ assert.equal((await getDoc(doc(b,'lore_chat_threads',id))).data().seq,40);
+ const m=createAPI(fakeStore(n),{role:'nico',uid:'nico-uid',includeComments:false,release:async()=>''});
+ assert.equal((await call(m,path,'PATCH',{action:'chat_prune'})).status,404);
+});

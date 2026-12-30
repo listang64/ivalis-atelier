@@ -23,5 +23,5 @@
 
 /* The iPad's top system overlay can cover a few pixels of navigation.
    Leave a small additional inset only on iPadOS, including desktop-mode Safari. */
-.atelier-ipad .bar{padding-block-start:calc(.7rem + 8px)}
-@media(max-width:940px){.atelier-ipad .bar{padding-block-start:calc(.48rem + 8px)}}
+.atelier-ipad .bar{padding-block-start:calc(.7rem + max(8px,env(safe-area-inset-top,0px)))}
+@media(max-width:940px){.atelier-ipad .bar{padding-block-start:calc(.48rem + max(8px,env(safe-area-inset-top,0px)))}}

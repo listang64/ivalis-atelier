@@ -474,20 +474,19 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 
 .lore-tile.lore-unread-idea .lore-vote-count{color:#ffd0d8;font-weight:650}
 
-/* No mouse/trackpad: put the compact fullscreen controls below the map.
-   The exit arrow is part of the navigation, so it travels with the bar. */
-@media(any-hover:none) and (any-pointer:coarse){
- #loreTree.lore-fullscreen .lore-map-canvas{order:0}
- #loreTree.lore-fullscreen .lore-map-navigation{
-  order:1;gap:3px;padding:4px calc(7px + env(safe-area-inset-right,0px)) calc(5px + env(safe-area-inset-bottom,0px)) calc(48px + env(safe-area-inset-left,0px));
+/* Touch-only devices and desktop-mode iPadOS keep the controls at the bottom. */
+html.atelier-ipad.lore-fullscreen-active,html.atelier-ipad.lore-fullscreen-active body{background:#10101b}
+
+ #loreTree.lore-fullscreen.lore-bottom-controls .lore-map-canvas{order:0}
+ #loreTree.lore-fullscreen.lore-bottom-controls .lore-map-navigation{
+  order:1;gap:3px;padding:3px calc(7px + env(safe-area-inset-right,0px)) calc(3px + env(safe-area-inset-bottom,0px)) calc(48px + env(safe-area-inset-left,0px));
   border-bottom:0;border-top:1px solid #332a45;
  }
- #loreTree.lore-fullscreen .lore-fullscreen-exit{top:4px;left:calc(6px + env(safe-area-inset-left,0px));width:38px;height:38px;border-radius:10px;font-size:1.35rem}
- #loreTree.lore-fullscreen .lore-branch-breadcrumb{min-height:38px;padding:0}
- #loreTree.lore-fullscreen .lore-branch-breadcrumb button{min-height:30px;padding:3px 7px}
- #loreTree.lore-fullscreen .lore-map-navigation .lore-compact-filters{gap:4px}
- #loreTree.lore-fullscreen .lore-map-navigation .lore-icon-filter{width:38px;min-width:38px;height:38px;min-height:38px;padding:6px}
-}
-@media(any-hover:none) and (any-pointer:coarse) and (max-width:849px){
- #loreTree.lore-fullscreen .lore-map-navigation .lore-type-filters{margin-left:-41px;width:calc(100% + 41px);max-width:calc(100% + 41px);justify-content:center;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ #loreTree.lore-fullscreen.lore-bottom-controls .lore-fullscreen-exit{top:3px;left:calc(6px + env(safe-area-inset-left,0px));width:38px;height:38px;border-radius:10px;font-size:1.35rem}
+ #loreTree.lore-fullscreen.lore-bottom-controls .lore-branch-breadcrumb{min-height:38px;padding:0}
+ #loreTree.lore-fullscreen.lore-bottom-controls .lore-branch-breadcrumb button{min-height:30px;padding:3px 7px}
+ #loreTree.lore-fullscreen.lore-bottom-controls .lore-map-navigation .lore-compact-filters{gap:4px}
+ #loreTree.lore-fullscreen.lore-bottom-controls .lore-map-navigation .lore-icon-filter{width:38px;min-width:38px;height:38px;min-height:38px;padding:6px}
+@media(max-width:849px){
+ #loreTree.lore-fullscreen.lore-bottom-controls .lore-map-navigation .lore-type-filters{margin-left:-41px;width:calc(100% + 41px);max-width:calc(100% + 41px);justify-content:center;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 }

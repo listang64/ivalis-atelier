@@ -97,6 +97,35 @@ export function createAPI(store,{role,uid,release,now=()=>Date.now(),newId=uuid,
      tr.set('lore_chat_threads',id,{idea_id:id,seq,last_id:message_id,last_nico:thread?.last_nico??0,last_ben:thread?.last_ben??0,['last_'+role]:seq});
      return json({id:message_id,seq,changed:true},201);});
    }
+   // Only the small active chat is compacted, in atomic groups of ten.
+   // Security rules independently verify the other reader's receipt.
+   if(id&&method==='PATCH'&&input.action==='chat_prune'){
+    if(!includeComments)notFound();
+    const rows=(await list('lore_chat_messages',['idea_id','==',id])).sort((a,b)=>a.seq-b.seq);
+    if(rows.length<30)return json({removed:0});
+    const candidates=rows.slice(0,10);
+    let result;
+    try{result=await tx(async tr=>{
+     const idea=await tr.get('lore_ideas',id),thread=await tr.get('lore_chat_threads',id),floor=await tr.get('lore_chat_retention',id),read=await tr.get('lore_chat_reads',id+'_'+role);
+     const through=floor?.through_seq??0;
+     if(!idea||idea.state!=='active'||!thread||thread.seq-through<30||candidates.some((m,k)=>m.seq!==through+k+1||m.author_role!==role&&m.seq>(read?.seq??0)))return [];
+     const current=await Promise.all(candidates.map(m=>tr.get('lore_chat_messages',m.id)));
+     if(current.some((m,k)=>!m||m.idea_id!==id||m.seq!==through+k+1||m.author_role!==candidates[k].author_role))return [];
+     tr.set('lore_chat_retention',id,{idea_id:id,through_seq:through+10,last_id:current[9].id});
+     for(const m of current)tr.delete('lore_chat_messages',m.id);
+     return current.map(m=>m.id);
+    });}catch(e){if(e.code==='permission-denied')return json({removed:0});throw e;}
+    if(result.length){
+     // Reactions no longer attached to existing messages are harmless; clean
+     // them separately so reaction counts never prevent the atomic chat trim.
+     try{const reactions=await list('lore_chat_reactions',['idea_id','==',id]),gone=new Set(result);
+      for(const r of reactions.filter(r=>gone.has(r.message_id))){
+       await tx(async tr=>{const key=id+'_'+r.message_id+'_'+r.author_role,old=await tr.get('lore_chat_reactions',key),message=await tr.get('lore_chat_messages',r.message_id);if(old&&!message)tr.delete('lore_chat_reactions',key);});
+      }
+     }catch{/* Chat compaction has already succeeded. */}
+    }
+    return json({removed:result.length});
+   }
    if(id&&method==='PATCH'&&input.action==='chat_react'){
     if(!includeComments)notFound();const {message_id,liked}=input;
     const legacy=message_id==='legacy-nico'||message_id==='legacy-ben';

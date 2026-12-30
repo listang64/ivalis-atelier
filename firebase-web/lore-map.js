@@ -430,6 +430,10 @@ function mountLore(){
 
  function syncFullscreen(){
    tree.classList.toggle('lore-fullscreen',fullscreen);document.documentElement.classList.toggle('lore-fullscreen-active',fullscreen);
+   // iPadOS desktop-class Safari can report hover/fine despite touchscreen use.
+   const nav=globalThis.navigator,ipad=/iPad/i.test(nav.userAgent??'')||(nav.platform==='MacIntel'&&nav.maxTouchPoints>1);
+   const touchOnly=globalThis.matchMedia?.('(any-hover:none) and (any-pointer:coarse)').matches;
+   tree.classList.toggle('lore-bottom-controls',fullscreen&&(ipad||touchOnly));
    if(fullscreen){tree.setAttribute('role','dialog');tree.setAttribute('aria-modal','true');tree.setAttribute('aria-label','Carte du Lore en plein écran');}
    else{tree.removeAttribute('role');tree.removeAttribute('aria-modal');tree.removeAttribute('aria-label');}
  }
@@ -665,6 +669,18 @@ function mountLore(){
    detailFresh=next;renderDetail();
   }
  }
+ const pruningChats=new Set(),pruneAttemptAt=new Map();
+ function maybePruneChat(){
+  if(!chatVisible()||!chatLoaded||chatForm.hidden||chatSending||chatReading||!chatIdea)return;
+  const id=chatIdea,session=chatSession,regular=chatMessages.filter(m=>!m.legacy);
+  if(regular.length<30||regular.slice(0,10).some(m=>m.unread)||pruningChats.has(id)||Date.now()-(pruneAttemptAt.get(id)??0)<30000)return;
+  pruningChats.add(id);pruneAttemptAt.set(id,Date.now());
+  void (async()=>{try{
+   const result=await api('/'+id,'PATCH',{action:'chat_prune'});
+   if(result.removed){pruneAttemptAt.delete(id);if(session===chatSession&&detail.open&&selected===id)await loadChat({reload:true});}
+  }catch{/* Cleanup never interferes with sending or reading. */}
+  finally{pruningChats.delete(id);}})();
+ }
  async function loadChat({initial=false,bottom=false,reload=false}={}){
   if(!detail.open||!chatIdea||(!initial&&chatLoading&&!bottom&&!reload))return;
   const id=chatIdea,session=chatSession,request=++chatRequest;chatLoading=true;
@@ -672,13 +688,13 @@ function mountLore(){
    const data=await api('/'+id);if(session!==chatSession||request!==chatRequest||!detail.open||selected!==id)return;
    applyFreshDetail(data.idea);
    if(initial&&data.idea?.unread_idea){pendingIdeaRead={id,session,round:data.idea.vote_round??0,inFlight:false};requestAnimationFrame(()=>void acknowledgeOpenedIdea());}
-   const firstUnread=data.messages.find(m=>m.unread);if(!chatBoundary&&firstUnread)chatBoundary=firstUnread.id;
+   const firstUnread=data.messages.find(m=>m.unread);if(chatBoundary&&!data.messages.some(m=>m.id===chatBoundary))chatBoundary=null;if(!chatBoundary&&firstUnread)chatBoundary=firstUnread.id;
    const changed=!chatLoaded||JSON.stringify(chatMessages)!==JSON.stringify(data.messages);
    chatMessages=data.messages;chatForm.hidden=!data.active;
    if(changed)showChatMessages({bottom:bottom||initial&&!firstUnread,jump:initial&&!!firstUnread});
    chatLoaded=true;syncChatBadge(id,!!firstUnread);
    // Position only the conversation's own scroll area; the idea always opens at the top.
-   requestAnimationFrame(checkVisibleComments);
+   requestAnimationFrame(()=>{checkVisibleComments();maybePruneChat();});
   }catch(e){if(session===chatSession&&request===chatRequest){if(!chatLoaded){chatLog.replaceChildren(el('p','Discussion indisponible.','lore-chat-empty'),button('Réessayer',()=>void loadChat({initial:true})));}chatError.textContent=e.message||'Impossible de charger la discussion.';}}
   finally{if(request===chatRequest)chatLoading=false;}
  }
@@ -723,7 +739,7 @@ function mountLore(){
    if(session!==chatSession||selected!==id)return;
    for(const m of chatMessages)if(m.legacy?legacy?.id===m.id&&legacy.rev===m.rev:last&&m.seq<=last.seq)m.unread=false;
    syncChatBadge(id,chatMessages.some(m=>m.unread));
-  }catch{}finally{if(session===chatSession)chatReading=false;}})();
+  }catch{}finally{if(session===chatSession){chatReading=false;maybePruneChat();}}})();
  }
  chatLog.addEventListener('scroll',checkVisibleComments,{passive:true});outerScroll.addEventListener('scroll',checkVisibleComments,{passive:true});window.addEventListener('resize',checkVisibleComments);
  detail.addEventListener('close',()=>{if(chatIdea)drafts.set(chatIdea,chatText.value);chatIdea=null;detailFresh=null;pendingIdeaRead=null;chatSession++;chatRequest++;chatLoading=false;chatReading=false;chatLoaded=false;void refresh();});

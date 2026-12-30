@@ -146,8 +146,35 @@ service cloud.firestore {
         request.resource.data.seq == resource.data.seq + 1 &&
         request.resource.data['last_' + otherLoreRole()] == resource.data['last_' + otherLoreRole()];
     }
+    // Retention is separate from the append counter so older clients can
+    // still send messages. Only complete ten-message windows can be retired.
+    function chatRetention(id) { return /databases/$(database)/documents/lore_chat_retention/$(id); }
+    function chatFloor(id) { return exists(chatRetention(id)) ? get(chatRetention(id)).data.through_seq : 0; }
+    function validChatRetention(d,id,previous) {
+      return d.keys().hasOnly(['idea_id','through_seq','last_id']) && d.idea_id == id && loreId(id) &&
+        d.through_seq is int && d.through_seq == previous + 10 && loreId(d.last_id) &&
+        loreIdea(id).state == 'active' && get(chatThread(id)).data.seq >= previous + 30 &&
+        get(chatMessage(d.last_id)).data.idea_id == id && get(chatMessage(d.last_id)).data.seq == d.through_seq &&
+        !existsAfter(chatMessage(d.last_id));
+    }
+    match /lore_chat_retention/{id} {
+      allow get: if member();
+      allow create: if member() && validChatRetention(request.resource.data,id,0);
+      allow update: if member() && validChatRetention(request.resource.data,id,resource.data.through_seq);
+    }
+    function readByRecipient(d) {
+      let recipient = d.author_role == 'nico' ? 'ben' : 'nico';
+      return get(/databases/$(database)/documents/lore_chat_reads/$(d.idea_id + '_' + recipient)).data.seq >= d.seq;
+    }
+    function canPruneChat(d) {
+      let previous = chatFloor(d.idea_id);
+      let next = getAfter(chatRetention(d.idea_id)).data.through_seq;
+      return next == previous + 10 && d.seq > previous && d.seq <= next &&
+        get(chatThread(d.idea_id)).data.seq >= previous + 30 && loreIdea(d.idea_id).state == 'active' && readByRecipient(d);
+    }
     match /lore_chat_messages/{id} {
       allow read: if member();
+      allow delete: if member() && canPruneChat(resource.data);
       allow create: if member() && request.resource.data.keys().hasOnly(['id','idea_id','author_role','seq','text','created_at']) &&
         loreId(id) && request.resource.data.id == id && loreId(request.resource.data.idea_id) &&
         request.resource.data.author_role == role() && request.resource.data.seq is int && request.resource.data.seq >= 1 &&
@@ -182,6 +209,7 @@ service cloud.firestore {
     }
     match /lore_chat_reactions/{id} {
       allow read: if member();
+      allow delete: if member() && loreId(resource.data.message_id) && !exists(chatMessage(resource.data.message_id));
       allow create: if member() && validChatReaction(request.resource.data,id);
       allow update: if member() && validChatReaction(request.resource.data,id) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['liked']);
