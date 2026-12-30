@@ -237,3 +237,64 @@ export function wirePath(from,to){
  const p=port(a,b,from),q=port(b,a,to);
  return `M${p.x} ${p.y} L${q.x} ${q.y}`;
 }
+
+// A wash belongs to a connected component, never to a vote or a category.
+// The layout already separates component rectangles by 320 units. Keeping
+// every pigment mask inside a 145-unit expansion makes overlap impossible,
+// even when one component is large, asymmetrical, or contains a scaled hub.
+const washMargin=145;
+const washPalette=[32,184,275,112,8,219,332,48,161,250,352,96,145,199,295,18];
+const washHash=text=>{let h=2166136261;for(const c of String(text)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
+const hueDistance=(a,b)=>Math.min(Math.abs(a-b),360-Math.abs(a-b));
+const washCentre=b=>({x:b.x+tileWidth/2,y:b.y+tileHeight/2});
+const nfmt=n=>Math.round(n*100)/100;
+function washLobe(b){
+ const c=washCentre(b),w=tileWidth*(b.scale??1)/2+115,h=tileHeight*(b.scale??1)/2+115,seed=washHash(b.idea.id),exponent=Math.max(.64,.86-((b.scale??1)-1)*.07),points=[];
+ // Slightly irregular superellipse: broad, rounded lobes surround each card,
+ // while its original centre, dimensions, and interactive hitbox stay intact.
+ for(let i=0;i<32;i++){const a=i*Math.PI/16,co=Math.cos(a),si=Math.sin(a),jitter=1+.014*Math.sin(a*3+seed%17)+.01*Math.cos(a*5+seed%23);
+  points.push({x:c.x+Math.sign(co)*Math.pow(Math.abs(co),exponent)*w*jitter,y:c.y+Math.sign(si)*Math.pow(Math.abs(si),exponent)*h*jitter});}
+ const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2}),p=mid(points.at(-1),points[0]);let d='M '+nfmt(p.x)+' '+nfmt(p.y);
+ for(let i=0;i<points.length;i++){const a=points[i],m=mid(a,points[(i+1)%points.length]);d+=' Q '+nfmt(a.x)+' '+nfmt(a.y)+' '+nfmt(m.x)+' '+nfmt(m.y);}
+ return d+' Z';
+}
+function washBounds(boxes){
+ const minX=Math.min(...boxes.map(b=>washCentre(b).x-tileWidth*(b.scale??1)/2))-washMargin,maxX=Math.max(...boxes.map(b=>washCentre(b).x+tileWidth*(b.scale??1)/2))+washMargin;
+ const minY=Math.min(...boxes.map(b=>washCentre(b).y-tileHeight*(b.scale??1)/2))-washMargin,maxY=Math.max(...boxes.map(b=>washCentre(b).y+tileHeight*(b.scale??1)/2))+washMargin;
+ return {x:minX,y:minY,w:maxX-minX,h:maxY-minY};
+}
+const washDistance=(a,b)=>Math.hypot(Math.max(0,a.x-b.x-b.w,b.x-a.x-a.w),Math.max(0,a.y-b.y-b.h,b.y-a.y-a.h));
+export function loreWatercolors(layout){
+ const byId=new Map(layout.boxes.map(b=>[b.idea.id,b])),adj=new Map(layout.boxes.map(b=>[b.idea.id,[]]));
+ for(const {from,to} of layout.links){adj.get(from.idea.id)?.push(to.idea.id);adj.get(to.idea.id)?.push(from.idea.id);}
+ const seen=new Set(),groups=[];
+ for(const start of [...layout.boxes].sort((a,b)=>stable(a.idea,b.idea))){
+  const id=start.idea.id;if(seen.has(id))continue;
+  const ids=[id];seen.add(id);
+  for(let i=0;i<ids.length;i++)for(const child of adj.get(ids[i]))if(!seen.has(child)){seen.add(child);ids.push(child);}
+  const members=ids.map(i=>byId.get(i)),set=new Set(ids),seed=washHash(id),bounds=washBounds(members);
+  const links=layout.links.filter(l=>set.has(l.from.idea.id)&&set.has(l.to.idea.id)).map(l=>({from:washCentre(l.from),to:washCentre(l.to),width:230+washHash(pair(l.from.idea.id,l.to.idea.id))%31}));
+  // Fill wedges between close, neighboring branches of a hub so a
+  // constellation reads as one generous flowing stain, not a series
+  // of individual squares or thin sticks. Long distant branches retain
+  // their curved, distinct extensions rather than a giant convex hull.
+  const fans=[];
+  for(const node of members){
+   const c=washCentre(node),neighbors=adj.get(node.idea.id).map(id=>{const p=washCentre(byId.get(id));return {...p,angle:Math.atan2(p.y-c.y,p.x-c.x),r:Math.hypot(p.x-c.x,p.y-c.y)};}).sort((a,b)=>a.angle-b.angle);
+   if(neighbors.length<2)continue;
+   for(let j=0;j<neighbors.length;j++){const a=neighbors[j],b=neighbors[(j+1)%neighbors.length],angle=(b.angle-a.angle+TAU)%TAU,dist=Math.hypot(a.x-b.x,a.y-b.y);
+    if(angle>0&&angle<Math.PI*.61&&dist<Math.max(470,Math.min(850,(a.r+b.r)*.58)))fans.push([c,a,b]);}
+  }
+  groups.push({id,ids,seed,bounds,lobes:members.map(washLobe),links,fans});
+ }
+ // Prefer distinct hues, choosing the most contrasting one among nearby
+ // constellations. Reuse across very large maps is distant, never adjacent.
+ const used=new Set();
+ for(let i=0;i<groups.length;i++){
+  const g=groups[i],near=groups.slice(0,i).filter(p=>washDistance(g.bounds,p.bounds)<360);
+  const candidates=washPalette.map((h,k)=>({h,k,contrast:near.length?Math.min(...near.map(p=>hueDistance(h,p.hue))):180,unused:!used.has(h),tie:(k+g.seed)%washPalette.length}));
+  candidates.sort((a,b)=>Number(b.contrast>=48)-Number(a.contrast>=48)||Number(b.unused)-Number(a.unused)||b.contrast-a.contrast||a.tie-b.tie);
+  g.hue=candidates[0].h;used.add(g.hue);
+ }
+ return groups;
+}

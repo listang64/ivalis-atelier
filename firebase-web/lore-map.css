@@ -519,3 +519,12 @@ html.atelier-ipad #loreTree.lore-fullscreen.lore-bottom-controls .lore-map-navig
 #loreRateOnClose .lore-vote-buttons{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:0 0 10px}
 #loreRateOnClose .lore-vote-buttons button{width:100%;min-width:0;min-height:44px;padding:.4rem;font-size:1rem}
 #loreRateOnClose>button{width:100%;min-height:40px;color:var(--muted)}
+
+/* Map-space watercolor layer sits below the moving currents and idea cards. */
+.lore-watercolor-layer{position:absolute;left:0;top:0;overflow:visible;transform-origin:0 0;pointer-events:none}
+.lore-watercolor{pointer-events:none}
+.lore-independent-add{font-size:1.55rem!important;line-height:1;font-weight:650;color:#f0e9ff}
+.lore-tool-hint{position:fixed;inset:auto;margin:0;z-index:1400;max-width:calc(100vw - 16px);padding:6px 10px;border:0;border-radius:8px;color:#fff;background:#13121dE8;font-size:.82rem;font-weight:600;white-space:nowrap;pointer-events:none;box-shadow:0 3px 12px #0005}
+.lore-tool-hint-show{animation:lore-tool-tip 2s ease both}
+@keyframes lore-tool-tip{0%{opacity:0;transform:translateY(3px)}8%,83%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(-2px)}}
+@media(prefers-reduced-motion:reduce){.lore-tool-hint-show{animation:none}}
