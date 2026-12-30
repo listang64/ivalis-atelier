@@ -14,12 +14,18 @@ const raceAnatomies={
 };
 export const loreRaces=Object.entries(raceAnatomies).map(([name,description])=>({name,description,appearance:description}));
 export const loreRaceAnatomy=race=>race?.description??race?.appearance??'';
+// Shared profiles override the game-export baseline independently for each sex.
+export const loreRaceSexes=[['male','Mâle'],['femelle','Femelle']];
+export const loreRaceKey=(race,sex)=>race.name.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()+'_'+sex;
+export const loreRaceProfiles=loreRaces.flatMap(race=>loreRaceSexes.map(([sex,label])=>({id:loreRaceKey(race,sex),race:race.name,sex,label,description:loreRaceAnatomy(race)})));
+export const loreRaceProfile=id=>loreRaceProfiles.find(p=>p.id===id);
+
 export const loreIdeaPromptText=idea=>[idea.title,lorePlainText(idea.details)].filter(Boolean).join('\n\n');
 
 // The game uses one shared artistic direction, then type-specific staging.
 // Keep the exact Ivalis visual brief as the common fallback, and allow the
 // current game directive to replace it explicitly, without accessing the game's private DB.
-export function loreImagePrompt(idea,{ideaText=loreIdeaPromptText(idea),race=null,raceText=null,style=ivalisVisualStyle,reference=false}={}){
+export function loreImagePrompt(idea,{ideaText=loreIdeaPromptText(idea),race=null,raceText=null,sex=null,style=ivalisVisualStyle,reference=false}={}){
  const place=idea.is_place===true,character=idea.category==='characters'&&!place,creature=idea.category==='monsters'&&!place;
  const art=String(style||'').trim()||ivalisVisualStyle;
  const styleBlock=[
@@ -27,13 +33,16 @@ export function loreImagePrompt(idea,{ideaText=loreIdeaPromptText(idea),race=nul
   art,
   'CE N’EST PAS UNE PHOTOGRAPHIE : aucun rendu 3D, photoréaliste, photographique ou de capture de jeu vidéo. Conserver une esthétique d’animation 2D haut de gamme. Aucun texte, titre, logo ou inscription.'
  ];
- const anatomy=raceText??loreRaceAnatomy(race);
+ const anatomy=raceText??loreRaceAnatomy(race),sexLabel=loreRaceSexes.find(([id])=>id===sex)?.[1];
+ const sexBlock=sexLabel?['SEXE DE RÉFÉRENCE : '+sexLabel]:[];
  const raceBlock=!race?[]:character?[
   'RACE DU PERSONNAGE : '+race.name,
+  ...sexBlock,
   ...(anatomy?['ANATOMIE OBLIGATOIRE — '+race.name+' : '+anatomy]:[]),
   'Respecte exactement la morphologie, les proportions, le visage, la peau et les attributs de cette race. Aucun métissage ni attribut d’une autre espèce. Adapte les vêtements à cette anatomie.'
  ]:[
   'RACE DE RÉFÉRENCE : '+race.name,
+  ...sexBlock,
   ...(anatomy?['DESCRIPTION DE LA RACE — '+race.name+' : '+anatomy]:[]),
   place?'Contexte culturel et visuel uniquement : ne représenter aucun membre de cette race, aucun personnage ni aucune créature. La contrainte de lieu sans habitants est prioritaire.':'Utiliser cette description pour les individus de cette race explicitement présents dans le sujet, ou pour adapter les objets et le décor à leur morphologie si le sujet le demande. Ne pas ajouter de personnage absent du sujet, ni transformer une créature d’une autre espèce ; le sujet à illustrer prime.'
  ];

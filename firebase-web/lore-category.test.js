@@ -489,3 +489,13 @@ test('optional race references also compose world, creature and empty-place imag
  const creature=loreImagePrompt({...idea,category:'monsters'},{race,raceText:'Des yeux ambrés.'});assert.match(creature,/Des yeux ambrés\./);assert.match(creature,/CRÉATURE IVALIS/);assert.match(creature,/ni transformer une créature d’une autre espèce/);
  const place=loreImagePrompt({...idea,is_place:true},{race});assert.match(place,/RACE DE RÉFÉRENCE : Vargen/);assert.ok(place.includes(loreRaceAnatomy(race)));assert.match(place,/ne représenter aucun membre de cette race/);assert.match(place,/Aucun personnage ni personne/);
 });
+
+test('race profiles offer every Ivalis race by sex and compose the selected shared description',async()=>{
+ const {loreRaceProfiles,loreRaceKey,loreRaces,loreImagePrompt}=await import('./lore-prompt.js');
+ assert.equal(loreRaceProfiles.length,14);assert.equal(new Set(loreRaceProfiles.map(p=>p.id)).size,14);
+ assert.equal(loreRaceKey(loreRaces.at(-1),'femelle'),'ethere_femelle');
+ const race=loreRaces.find(r=>r.name==='Vargen');
+ const result=loreImagePrompt({title:'Test',details:'Portrait',category:'characters'},{race,sex:'femelle',raceText:'Description femelle personnalisée'});
+ assert.match(result,/RACE DU PERSONNAGE : Vargen/);assert.match(result,/SEXE DE RÉFÉRENCE : Femelle/);assert.match(result,/Description femelle personnalisée/);assert.doesNotMatch(result,/constituent|ANATOMIE OBLIGATOIRE — Vargen : Les Vargens/);
+ const world=loreImagePrompt({title:'Test',details:'Marché',category:'world'},{race,sex:'male',raceText:'Descriptif mâle'});assert.match(world,/SEXE DE RÉFÉRENCE : Mâle/);assert.match(world,/Descriptif mâle/);
+});

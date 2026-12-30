@@ -286,3 +286,16 @@ test('long Lore text creates and edits without the old character ceiling; storag
  assert.equal((await call(n,path,'PUT',{title:'Long lore',details:'é'.repeat(300000),rev:2})).status,413);
  assert.equal((await get(n,'/api/lore')).ideas.find(i=>i.id===id).details,changed);
 });
+
+test('race prompt descriptions are shared, isolated by sex, and revision-protected',async()=>{
+ const male='/api/lore-races/vargen_male',female='/api/lore-races/vargen_femelle';
+ const baseline=await get(n,male);assert.equal(baseline.rev,0);assert.match(baseline.description,/Vargens/);
+ const saved=await get(n,male,'PUT',{rev:0,description:'Descriptif mâle personnalisé.'});assert.equal(saved.rev,1);
+ assert.equal((await get(b,male)).description,saved.description);assert.equal((await get(b,female)).rev,0);
+ assert.equal((await call(b,male,'PUT',{rev:0,description:'Obsolète'})).status,409);
+ assert.equal((await get(b,female,'PUT',{rev:0,description:'Descriptif femelle.'})).rev,1);
+ assert.equal((await get(n,female)).description,'Descriptif femelle.');assert.equal((await get(n,male)).description,saved.description);
+ assert.equal((await call(n,'/api/lore-races/invalid_male')).status,404);
+ assert.equal((await call(n,male,'PUT',{rev:1,description:42})).status,400);
+ const nonmember=createAPI(store,{role:'nico',uid:'muse',includeComments:false,release:async()=>''});assert.equal((await call(nonmember,male)).status,404);
+});

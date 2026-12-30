@@ -74,6 +74,18 @@ service cloud.firestore {
         (loreId(d.image_asset) || (d.image_asset == null && loreId(old.get('image_asset',null)))) &&
         d.get('image_cleanup',null) == old.get('image_asset',null);
     }
+    // Shared race prompt profiles, edited by the two human Atelier members.
+    match /lore_race_profiles/{id} {
+      function validRace(d) {
+        return id.matches('(humain|ondari|vargen|ankylar|ophior|gob|ethere)_(male|femelle)') &&
+          d.keys().hasOnly(['id','description','rev','updated_at','updated_by']) &&
+          d.id == id && text(d.description,50000) && d.rev is int &&
+          d.updated_at is int && d.updated_by == role();
+      }
+      allow get: if member();
+      allow create: if member() && validRace(request.resource.data) && request.resource.data.rev == 1;
+      allow update: if member() && validRace(request.resource.data) && request.resource.data.rev == resource.data.rev + 1;
+    }
     match /lore_image_settings/cloudinary {
       allow get: if member();
       allow create, update: if owner() && request.resource.data.keys().hasOnly(['sealed']) && text(request.resource.data.sealed,1000) && request.resource.data.sealed.size() >= 40;

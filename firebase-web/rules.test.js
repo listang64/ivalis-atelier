@@ -239,3 +239,18 @@ test('long lore descriptions and review masks save under member rules, without o
  const row=(await getDoc(doc(n,'lore_ideas',id))).data();assert.equal(row.details,changed);assert.equal(row.review_changes.nico.details.length,changed.length);
  await assertFails(setDoc(doc(x,'lore_ideas',id),{...row,details:'Unauthorized',edit_rev:3,vote_round:2}));
 });
+
+test('shared race profiles preserve private member access, two sex records and revision safety',async()=>{
+ const male='/api/lore-races/vargen_male',female='/api/lore-races/vargen_femelle';
+ assert.equal((await (await call(a,male)).json()).rev,0);
+ let r=await call(a,male,'PUT',{rev:0,description:'Mâle fictif'});assert.equal(r.status,200,await r.clone().text());
+ assert.equal((await (await call(c,male)).json()).description,'Mâle fictif');
+ assert.equal((await (await call(c,female)).json()).rev,0);
+ r=await call(c,female,'PUT',{rev:0,description:'Femelle fictive'});assert.equal(r.status,200,await r.clone().text());
+ assert.equal((await (await call(a,female)).json()).description,'Femelle fictive');assert.equal((await call(a,male,'PUT',{rev:0,description:'Stale'})).status,409);
+ const row=(await getDoc(doc(n,'lore_race_profiles','vargen_male'))).data();
+ await assertFails(getDoc(doc(x,'lore_race_profiles','vargen_male')));await assertFails(getDoc(doc(anon,'lore_race_profiles','vargen_male')));
+ await assertFails(setDoc(doc(x,'lore_race_profiles','vargen_male'),{...row,rev:2,description:'Other'}));
+ await assertFails(setDoc(doc(n,'lore_race_profiles','vargen_male'),{...row,rev:2,updated_by:'ben'}));
+ await assertFails(setDoc(doc(n,'lore_race_profiles','bad_male'),{...row,id:'bad_male',rev:1}));
+});

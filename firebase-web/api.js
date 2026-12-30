@@ -1,3 +1,4 @@
+import {loreRaceProfile} from './lore-prompt.js';
 import {collectLoreReview,pendingLoreReview,unreadLoreIdea,loreDetailsFit,loreStorageError} from './lore-review.js';
 import {capitalizeLoreTitle,sameLoreGroup,loreParentMap,isLoreNucleus,loreBranch,loreBranchSnapshot} from './lore-types.js';
 import {payload,notePayload,promptPayload,parseSheet} from './validators.js';
@@ -53,6 +54,12 @@ export function createAPI(store,{role,uid,release,now=()=>Date.now(),newId=uuid,
     const a=additions.filter(x=>x.actor_role!==role&&x.seq>(seen?.through_seq??0)&&map.has(x.task_id)).sort((a,b)=>a.seq-b.seq),v=validations.filter(x=>x.actor_role!==role&&x.seq>(seen?.through_validation_seq??0)&&map.get(x.task_id)?.status==='done'&&latest.get(x.task_id)===x.seq).sort((a,b)=>a.seq-b.seq),p=patches.filter(x=>x.version>(seen?.through_patch_version??609)).sort((a,b)=>a.version-b.version);
     const items=a.slice(0,150).map(projection),validated=v.slice(0,150).map(projection),unseen=p.slice(0,150).map(({version,date,title})=>({version,date,title}));return json({through:items.at(-1)?.seq??0,validationThrough:validated.at(-1)?.seq??0,patchThrough:unseen.at(-1)?.version??0,items:items.reverse(),validated:validated.reverse(),patches:unseen.reverse(),more:[a,v,p].some(x=>x.length>150)});}
    if(method==='POST'){const {through=0,validationThrough=0,patchThrough=0}=input;if(![through,validationThrough,patchThrough].every(x=>Number.isSafeInteger(x)&&x>=0)||!(through||validationThrough||patchThrough))bad('Repère invalide.');return tx(async tr=>{const row=await tr.get('task_recap_seen',role);if(!row)notFound();tr.set('task_recap_seen',role,{...row,through_seq:Math.max(row.through_seq,through),through_validation_seq:Math.max(row.through_validation_seq,validationThrough),through_patch_version:Math.max(row.through_patch_version,patchThrough||609)});return json({seen:true});});}
+  }
+  const racePath=path.match(/^\/api\/lore-races\/([a-z_]+)$/);
+  if(racePath){
+   if(!includeComments)notFound();const id=racePath[1],base=loreRaceProfile(id);if(!base)notFound();
+   if(method==='GET'){const row=await get('lore_race_profiles',id);return json({id,description:row?.description??base.description,rev:row?.rev??0});}
+   if(method==='PUT'){const {description,rev}=input;if(typeof description!=='string'||description.length>50000||!Number.isSafeInteger(rev)||rev<0)bad('Vérifie le descriptif.');return tx(async tr=>{const old=await tr.get('lore_race_profiles',id);if((old?.rev??0)!==rev)conflict();const next={id,description,rev:rev+1,updated_at:t,updated_by:role};tr.set('lore_race_profiles',id,next);return json({id,description,rev:next.rev});});}
   }
   const lorePath=path.match(/^\/api\/lore(?:\/([^/]+))?$/);
   if(lorePath){const id=lorePath[1];if(id&&!allowedUUID.test(id))notFound();

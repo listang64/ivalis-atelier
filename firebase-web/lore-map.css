@@ -538,3 +538,5 @@ html.atelier-ipad #loreTree.lore-fullscreen.lore-bottom-controls .lore-map-navig
 .lore-edit-heading{margin-top:24px;margin-bottom:5px;width:fit-content;max-width:100%;padding:.28rem .58rem;border:1px solid #625583;border-radius:10px;background:#2c2543;color:#e0d4ff;font-size:1.08em;font-weight:750;line-height:1.35}
 
 .lore-prompt-race-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.lore-prompt-race-actions button{min-height:44px;font-size:.88rem}.lore-prompt-race-add{border-color:#625583;color:#ded0ff}
+
+#atelierRaceDialog{width:min(94vw,700px);max-height:92dvh;overflow:auto}#atelierRaceDialog header{display:flex;align-items:center;justify-content:space-between}#atelierRaceDescription{width:100%;font-size:16px;resize:vertical;min-height:180px} .lore-race-sexes{display:flex;gap:8px}.lore-race-sexes button{flex:1;min-height:44px}.lore-race-sexes button.active{border-color:var(--accent);background:#29233e}
