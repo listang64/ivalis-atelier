@@ -459,14 +459,14 @@ test('legacy unread inference preserves existing personal masks and does not ale
  const {needsLoreAttention}=await import('./lore-map.js');assert.equal(needsLoreAttention({own_rating:4,unread_idea:true}),true);
 });
 
-test('watercolor masks follow connected components and cannot overlap neighboring constellations',async()=>{
+test('one watercolor envelope per connected component, never overlapping neighboring constellations',async()=>{
  const {loreWatercolors}=await import('./lore-layout.js');
  const ideas=[];for(let g=0;g<12;g++)for(let i=0;i<1+(g%5);i++)ideas.push({id:g+'-'+i,title:g===0&&i===0?'IVALIS':'Test '+g+' '+i,category:i%2?'monsters':'world',state:'active',created_at:g*10+i,average:4,vote_count:1,...(i?{parent_id:g+'-'+(i-1)}:{})});
  const layout=layoutLore(ideas,[],{aspect:1.6}),washes=loreWatercolors(layout);
  assert.equal(washes.length,12);assert.equal(new Set(washes.map(w=>w.hue)).size,12);
  assert.deepEqual(washes,loreWatercolors(layoutLore([...ideas].reverse(),[],{aspect:1.6})));
  assert.deepEqual(washes.flatMap(w=>w.ids).sort(),ideas.map(i=>i.id).sort());
- for(const w of washes){assert.equal(w.lobes.length,w.ids.length);assert.equal(w.links.length,w.ids.length-1);assert.ok(w.lobes.every(d=>d.startsWith('M ')&&d.includes(' Q ')&&d.endsWith(' Z')));
+ for(const w of washes){assert.ok(w.path.startsWith('M ')&&w.path.includes(' Q ')&&w.path.endsWith(' Z'));assert.equal(w.path.split('M ').length,2);
   const b=w.bounds;for(const p of layout.boxes.filter(p=>w.ids.includes(p.idea.id))){const cx=p.x+tileWidth/2,cy=p.y+tileHeight/2;assert.ok(cx-p.scale*tileWidth/2>=b.x&&cx+p.scale*tileWidth/2<=b.x+b.w&&cy-p.scale*tileHeight/2>=b.y&&cy+p.scale*tileHeight/2<=b.y+b.h);}
  }
  for(let i=0;i<washes.length;i++)for(let j=i+1;j<washes.length;j++){const a=washes[i].bounds,b=washes[j].bounds;assert.ok(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y);}

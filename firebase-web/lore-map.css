@@ -520,9 +520,8 @@ html.atelier-ipad #loreTree.lore-fullscreen.lore-bottom-controls .lore-map-navig
 #loreRateOnClose .lore-vote-buttons button{width:100%;min-width:0;min-height:44px;padding:.4rem;font-size:1rem}
 #loreRateOnClose>button{width:100%;min-height:40px;color:var(--muted)}
 
-/* Map-space watercolor layer sits below the moving currents and idea cards. */
-.lore-watercolor-layer{position:absolute;left:0;top:0;overflow:visible;transform-origin:0 0;pointer-events:none}
-.lore-watercolor{pointer-events:none}
+/* Screen-sized watercolor canvas below the moving currents and cards. */
+.lore-watercolor-layer{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 .lore-independent-add{font-size:1.55rem!important;line-height:1;font-weight:650;color:#f0e9ff}
 .lore-tool-hint{position:fixed;inset:auto;margin:0;z-index:1400;max-width:calc(100vw - 16px);padding:6px 10px;border:0;border-radius:8px;color:#fff;background:#13121dE8;font-size:.82rem;font-weight:600;white-space:nowrap;pointer-events:none;box-shadow:0 3px 12px #0005}
 .lore-tool-hint-show{animation:lore-tool-tip 2s ease both}

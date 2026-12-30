@@ -106,7 +106,7 @@ function mountLore(){
  titleInput.addEventListener('compositionend',capitalizeIdeaInput);
 
  let model=null,archived=false,sending=false,loading=null,category=null,selected=null,parentId=null,canvas=null,stage=null,layout=null,view={x:0,y:0,s:1},focusNext=null,editing=null,fullscreen=false,mapAspect=null,spotlightId=null,spotlightIds=null,searchQuery="",searchIds=null,placesOnly=false,placeIds=null,attentionOnly=false,attentionIds=null,cameraSequence=0;
- const enabledTypes=new Set(worldTypes);let hiddenTypeBranches=new Set(),washLayer=null,washGroups=[];
+ const enabledTypes=new Set(worldTypes);let hiddenTypeBranches=new Set(),washLayer=null,washGroups=[],washFrame=0;
  const visible=()=>location.hash==='#lore'&&!document.hidden;
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
  // Exactly three decorative dots while an image operation is pending.
@@ -414,7 +414,7 @@ function mountLore(){
    if(shape==='hexagon'){const outline=svg('svg');outline.classList.add('lore-hexagon-outline');outline.setAttribute('viewBox','0 0 224 180');outline.setAttribute('aria-hidden','true');outline.setAttribute('focusable','false');const poly=svg('polygon');poly.setAttribute('points','56,2 168,2 222,90 168,178 56,178 2,90');outline.append(poly);n.append(outline);}
    else if(place){const outline=svg('svg');outline.classList.add('lore-outline');outline.setAttribute('aria-hidden','true');outline.setAttribute('focusable','false');if(shape==='circle'){outline.setAttribute('viewBox','0 0 176 176');const c=svg('circle');c.setAttribute('cx','88');c.setAttribute('cy','88');c.setAttribute('r','86');outline.append(c);}else outline.append(svg('rect'));n.append(outline);}}
  function changeCategory(k){cameraSequence++;hideMapPreview();if(fullscreen)setFullscreen(false,false);mapAspect=null;category=k;selected=null;spotlightId=spotlightIds=null;view={x:0,y:0,s:1};canvas=null;render(true);}
- function drawView(){if(!stage)return;hideMapPreview();stage.style.setProperty('--lore-chat-scale',String(Math.max(.7,Math.min(2.2,.45/view.s))));stage.style.setProperty('--lore-photo-scale',String(Math.max(.5,Math.min(1.35,.80/view.s))));stage.style.setProperty('--lore-photo-scale-shape',String(Math.max(.5,Math.min(1.2,.80/view.s))));stage.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.s})`;if(washLayer)washLayer.style.transform=stage.style.transform;const v=$('loreZoomValue');if(v)v.textContent=Math.round(view.s*100)+' %';}
+ function drawView(){if(!stage)return;hideMapPreview();stage.style.setProperty('--lore-chat-scale',String(Math.max(.7,Math.min(2.2,.45/view.s))));stage.style.setProperty('--lore-photo-scale',String(Math.max(.5,Math.min(1.35,.80/view.s))));stage.style.setProperty('--lore-photo-scale-shape',String(Math.max(.5,Math.min(1.2,.80/view.s))));stage.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.s})`;scheduleWashDraw();const v=$('loreZoomValue');if(v)v.textContent=Math.round(view.s*100)+' %';}
  function zoomAt(s,x,y){cameraSequence++;const next=Math.max(.008,Math.min(3,s));view.x=x-(x-view.x)*next/view.s;view.y=y-(y-view.y)*next/view.s;view.s=next;drawView();}
  function zoomCenter(f){if(canvas)zoomAt(view.s*f,canvas.clientWidth/2,canvas.clientHeight/2);}
  function fit(animate=false){if(!canvas||!layout)return;const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
@@ -530,7 +530,7 @@ function mountLore(){
    requestAnimationFrame(tick);
    if(!visible()||now-last<14)return;last=now;
    const w=surface.clientWidth,h=surface.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1);if(!w||!h)return;
-   if(w!==previousW||h!==previousH||dpr!==previousDpr){layer.width=Math.ceil(w*dpr);layer.height=Math.ceil(h*dpr);previousW=w;previousH=h;previousDpr=dpr;}
+   if(w!==previousW||h!==previousH||dpr!==previousDpr){layer.width=Math.ceil(w*dpr);layer.height=Math.ceil(h*dpr);previousW=w;previousH=h;previousDpr=dpr;scheduleWashDraw();}
    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.lineCap='round';
    for(const wire of flowWires){
     const alpha=flowAlpha(wire,now);if(alpha<=.001)continue;
@@ -554,39 +554,36 @@ function mountLore(){
  }
  function flowAlpha(wire,now){if(wire.fadeStart===undefined)return wire.targetAlpha??1;const t=Math.max(0,Math.min(1,(now-wire.fadeStart)/240));return wire.fromAlpha+(wire.targetAlpha-wire.fromAlpha)*t;}
  function setMapVisibility(n,shown,animate){n.classList.add('lore-map-visibility');n.classList.toggle('lore-no-fade',!animate);n.classList.toggle('lore-map-hidden',!shown);if(n.tagName.toLowerCase()==='button'){n.tabIndex=shown?0:-1;if(shown)n.removeAttribute('aria-hidden');else n.setAttribute('aria-hidden','true');}}
- function renderWatercolors(){
-  washGroups=loreWatercolors(layout);if(!washLayer)return;
-  for(const [k,v] of Object.entries({width:layout.width,height:layout.height}))washLayer.setAttribute(k,v);
-  const fragment=document.createDocumentFragment(),defs=svg('defs');fragment.append(defs);
-  const attrs=(el,values)=>{for(const [k,v] of Object.entries(values))el.setAttribute(k,String(v));return el;};
-  for(let index=0;index<washGroups.length;index++){
-   const g=washGroups[index],{x,y,w,h}=g.bounds,maskId='lore-wash-mask-'+index,filterId='lore-wash-soft-'+index;
-   const box={x,y,width:w,height:h},mask=attrs(svg('mask'),{id:maskId,maskUnits:'userSpaceOnUse',maskContentUnits:'userSpaceOnUse',...box});
-   const pigment=svg('g');pigment.setAttribute('fill','white');
-   // Smooth the junctions between broad organic card lobes and ribbons.
-   // Extremely large masks keep their smooth source curves without a costly filter.
-   if(w*h<18000000&&Math.max(w,h)<8500){
-    const soft=attrs(svg('filter'),{id:filterId,filterUnits:'userSpaceOnUse',...box,'color-interpolation-filters':'sRGB'});
-    soft.append(attrs(svg('feGaussianBlur'),{stdDeviation:24}));
-    const curve=svg('feComponentTransfer');curve.append(attrs(svg('feFuncA'),{type:'table',tableValues:'0 0 .10 .65 .91 1'}));soft.append(curve);defs.append(soft);pigment.setAttribute('filter','url(#'+filterId+')');
-   }
-   for(const f of g.fans)pigment.append(attrs(svg('path'),{d:'M '+f.map(p=>p.x+' '+p.y).join(' L ')+' Z',fill:'white',stroke:'white','stroke-width':155,'stroke-linejoin':'round'}));
-   for(const l of g.links)pigment.append(attrs(svg('path'),{d:'M '+l.from.x+' '+l.from.y+' L '+l.to.x+' '+l.to.y,fill:'none',stroke:'white','stroke-width':l.width,'stroke-linecap':'round'}));
-   for(const d of g.lobes)pigment.append(attrs(svg('path'),{d}));
-   mask.append(pigment);defs.append(mask);
-   const land=attrs(svg('g'),{'data-wash':g.id,'data-hue':g.hue,mask:'url(#'+maskId+')'});land.classList.add('lore-watercolor');
-   // Several broad, translucent pigment washes in the same hue family.
-   const ink=(delta,light=58)=>'hsl('+((g.hue+delta+360)%360)+', 56%, '+light+'%)';
-   land.append(attrs(svg('rect'),{...box,fill:ink(0),opacity:.135}));
-   for(let layer=0;layer<3;layer++){
-    const gid='lore-wash-pigment-'+index+'-'+layer,seed=g.seed>>>((layer*7)%21),cx=(22+seed%56)+'%',cy=(18+(seed>>>5)%64)+'%',r=(44+(seed>>>9)%36)+'%';
-    const grad=attrs(svg('radialGradient'),{id:gid,cx,cy,r,fx:cx,fy:cy});
-    grad.append(attrs(svg('stop'),{offset:'0%', 'stop-color':ink(layer===0?-10:layer===1?10:0,layer===2?70:57),'stop-opacity':layer===2?.12:.17}),attrs(svg('stop'),{offset:'58%','stop-color':ink(layer===1?12:-5,58),'stop-opacity':.085}),attrs(svg('stop'),{offset:'100%','stop-color':ink(0),'stop-opacity':0}));defs.append(grad);
-    land.append(attrs(svg('rect'),{...box,fill:'url(#'+gid+')'}));
-   }
-   g.element=land;fragment.append(land);
+ // Paint only the visible viewport, never an enormous map-sized SVG
+ // mask. Cached vector paths are reprojected at most once per frame;
+ // no filters, compositing textures, or resolution-dependent textures.
+ function scheduleWashDraw(){
+  if(washFrame)return;washFrame=requestAnimationFrame(drawWatercolors);
+ }
+ function drawWatercolors(now){
+  washFrame=0;if(!washLayer?.isConnected||!canvas?.isConnected||!visible())return;
+  const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+  const dpr=Math.min(1.5,window.devicePixelRatio||1,Math.sqrt(3200000/(w*h))),cw=Math.ceil(w*dpr),ch=Math.ceil(h*dpr);
+  if(washLayer.width!==cw||washLayer.height!==ch){washLayer.width=cw;washLayer.height=ch;}
+  const ctx=washLayer.getContext('2d');if(!ctx)return;
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cw,ch);
+  ctx.setTransform(dpr*view.s,0,0,dpr*view.s,dpr*view.x,dpr*view.y);
+  let fading=false;
+  for(const g of washGroups){
+   const alpha=flowAlpha(g,now);if(g.fadeStart!==undefined){if(now-g.fadeStart<240)fading=true;else g.fadeStart=undefined;}
+   const {x,y,w:gw,h:gh}=g.bounds;
+   if(alpha<.001||view.x+(x+gw)*view.s<0||view.x+x*view.s>w||view.y+(y+gh)*view.s<0||view.y+y*view.s>h)continue;
+   // One softly varied translucent watercolor gradient per whole group.
+   const ink=(delta,l,a)=>'hsla('+((g.hue+delta+360)%360)+',56%,'+l+'%,'+a+')';
+   const grad=ctx.createLinearGradient(x,y,x+gw,y+gh);
+   grad.addColorStop(0,ink(-9,55,.20));grad.addColorStop(.38,ink(1,62,.28));grad.addColorStop(.76,ink(10,55,.18));grad.addColorStop(1,ink(0,48,.23));
+   ctx.globalAlpha=alpha;ctx.fillStyle=grad;ctx.fill(g.vector);
   }
-  washLayer.replaceChildren(fragment);
+  ctx.globalAlpha=1;if(fading)scheduleWashDraw();
+ }
+ function renderWatercolors(){
+  washGroups=loreWatercolors(layout).map(g=>({...g,vector:new Path2D(g.path),targetAlpha:1}));
+  scheduleWashDraw();
  }
  function applyTypeFilters(animate=true){hideMapPreview();if(!stage)return;animate=animate&&!motionReduced();
   hiddenTypeBranches=category==='world'?loreHiddenBranches(subset(category),enabledTypes):new Set();
@@ -605,7 +602,10 @@ function mountLore(){
   }
   for(const path of stage.querySelectorAll('[data-from-type]')){setMapVisibility(path,ideaVisible(path.dataset.fromId,path.dataset.fromType)&&ideaVisible(path.dataset.toId,path.dataset.toType),animate);setMapDim(path,Math.min(dimAmount(path.dataset.fromId),dimAmount(path.dataset.toId)));}
   const byId=new Map(layout.boxes.map(b=>[b.idea.id,b.idea.category]));
-  for(const g of washGroups){const shown=g.ids.filter(id=>ideaVisible(id,byId.get(id)));if(g.element){setMapVisibility(g.element,shown.length>0,animate);setMapDim(g.element,shown.length?Math.max(...shown.map(dimAmount)):1);}}
+  const washNow=performance.now();
+  for(const g of washGroups){const shown=g.ids.filter(id=>ideaVisible(id,byId.get(id))),alpha=shown.length?Math.max(...shown.map(dimAmount)):0;
+   if(!animate){g.targetAlpha=alpha;g.fadeStart=undefined;}else if(g.targetAlpha!==alpha){g.fromAlpha=flowAlpha(g,washNow);g.targetAlpha=alpha;g.fadeStart=washNow;}}
+  scheduleWashDraw();
   loadTileArt();const now=performance.now();for(const wire of flowWires){const alpha=ideaVisible(wire.fromId,wire.fromType)&&ideaVisible(wire.toId,wire.toType)?Math.min(dimAmount(wire.fromId),dimAmount(wire.toId)):0;if(!animate){wire.targetAlpha=alpha;wire.fadeStart=undefined;}else if(wire.targetAlpha!==alpha){wire.fromAlpha=flowAlpha(wire,now);wire.targetAlpha=alpha;wire.fadeStart=now;}}
   renderBreadcrumb();renderSearchChip();
  }
@@ -646,7 +646,7 @@ function mountLore(){
    if(!model){tree.replaceChildren();return;}
    if(!category){clearTileArt();if(fullscreen)setFullscreen(false,false);canvas=stage=layout=null;tree.className='lore-tree lore-category-grid';const f=document.createDocumentFragment();for(const [key,label,icon] of loreSections){const i=subset(key),pending=i.filter(isLoreAwaitingVote).length;const b=button(null,()=>changeCategory(key),'lore-category-tile');const top=el('span',null,'lore-category-top');top.append(el('span',icon,'lore-category-icon'),el('span','→','lore-category-arrow'));b.append(top,el('strong',label),el('span',i.length+' idée'+(i.length===1?'':'s'),'lore-category-count'));if(pending)b.append(el('span',pending+' à noter','lore-category-pending'));f.append(b);}tree.replaceChildren(f);return;}
    const fresh=!canvas||reset;
-   if(fresh){tree.className='lore-tree lore-map-mode';const toolbar=el('div',null,'lore-map-toolbar'),left=el('div',null,'lore-map-breadcrumb'),tools=el('div',null,'lore-map-tools');left.append(button('‹ Rubriques',()=>changeCategory(null)),el('h2',sectionLabel(category)));const minus=button('−',()=>zoomCenter(.8));minus.setAttribute('aria-label','Dézoomer');const plus=button('+',()=>zoomCenter(1.25));plus.setAttribute('aria-label','Zoomer');const value=el('span','100 %');value.id='loreZoomValue';const enter=button('⛶ Plein écran',()=>setFullscreen(true),'lore-fullscreen-enter');enter.id='loreFullscreenEnter';enter.setAttribute('aria-label','Plein écran');enter.title='Plein écran';tools.append(minus,value,plus,button('Tout voir',()=>{clearSpotlight();fit(true);}),enter);toolbar.append(left,tools);canvas=el('div',null,'lore-map-canvas');canvas.tabIndex=0;canvas.setAttribute('aria-label','Carte des idées : glisser ou utiliser les flèches pour naviguer');stage=el('div',null,'lore-map-stage');const layer=el('canvas',null,'lore-flow-overlay');layer.setAttribute('aria-hidden','true');washLayer=svg('svg');washLayer.classList.add('lore-watercolor-layer');washLayer.setAttribute('aria-hidden','true');canvas.append(washLayer,layer,stage);startFlow(canvas,layer);const leave=button('←',()=>setFullscreen(false),'lore-fullscreen-exit');leave.id='loreFullscreenExit';leave.setAttribute('aria-label','Quitter le plein écran');leave.title='Quitter le plein écran';const navigation=el('div',null,'lore-map-navigation'),crumb=el('nav',null,'lore-branch-breadcrumb');crumb.id='loreBranchBreadcrumb';crumb.setAttribute('aria-label','Fil d’Ariane du Lore');navigation.append(crumb,typeFilters(),leave);tree.replaceChildren(navigation,toolbar,canvas);syncFullscreen();bindPan(canvas);}
+   if(fresh){tree.className='lore-tree lore-map-mode';const toolbar=el('div',null,'lore-map-toolbar'),left=el('div',null,'lore-map-breadcrumb'),tools=el('div',null,'lore-map-tools');left.append(button('‹ Rubriques',()=>changeCategory(null)),el('h2',sectionLabel(category)));const minus=button('−',()=>zoomCenter(.8));minus.setAttribute('aria-label','Dézoomer');const plus=button('+',()=>zoomCenter(1.25));plus.setAttribute('aria-label','Zoomer');const value=el('span','100 %');value.id='loreZoomValue';const enter=button('⛶ Plein écran',()=>setFullscreen(true),'lore-fullscreen-enter');enter.id='loreFullscreenEnter';enter.setAttribute('aria-label','Plein écran');enter.title='Plein écran';tools.append(minus,value,plus,button('Tout voir',()=>{clearSpotlight();fit(true);}),enter);toolbar.append(left,tools);canvas=el('div',null,'lore-map-canvas');canvas.tabIndex=0;canvas.setAttribute('aria-label','Carte des idées : glisser ou utiliser les flèches pour naviguer');stage=el('div',null,'lore-map-stage');const layer=el('canvas',null,'lore-flow-overlay');layer.setAttribute('aria-hidden','true');washLayer=el('canvas',null,'lore-watercolor-layer');washLayer.setAttribute('aria-hidden','true');canvas.append(washLayer,layer,stage);startFlow(canvas,layer);const leave=button('←',()=>setFullscreen(false),'lore-fullscreen-exit');leave.id='loreFullscreenExit';leave.setAttribute('aria-label','Quitter le plein écran');leave.title='Quitter le plein écran';const navigation=el('div',null,'lore-map-navigation'),crumb=el('nav',null,'lore-branch-breadcrumb');crumb.id='loreBranchBreadcrumb';crumb.setAttribute('aria-label','Fil d’Ariane du Lore');navigation.append(crumb,typeFilters(),leave);tree.replaceChildren(navigation,toolbar,canvas);syncFullscreen();bindPan(canvas);}
    if(mapAspect===null)mapAspect=canvas.clientWidth/Math.max(1,canvas.clientHeight);layout=layoutLore(subset(category),[],{aspect:mapAspect});stage.style.width=layout.width+'px';stage.style.height=layout.height+'px';renderWatercolors();const wires=svg('svg');wires.classList.add('lore-map-wires');wires.setAttribute('width',layout.width);wires.setAttribute('height',layout.height);wires.setAttribute('aria-hidden','true');flowWires=[];for(const {from,to} of layout.links){const p=svg('path'),path=wirePath(from,to,layout.boxes);p.setAttribute('d',path);p.dataset.fromType=from.idea.category;p.dataset.toType=to.idea.category;p.dataset.fromId=from.idea.id;p.dataset.toId=to.idea.id;wires.append(p);flowWires.push(flowWire(from,to,path));}
    stage.replaceChildren(wires,...layout.boxes.map(tile),...layout.boxes.map(photoBadge).filter(Boolean),...layout.boxes.map(chatBadge).filter(Boolean));if(!layout.boxes.length){const empty=el('div',archived?'Aucune idée archivée ici.':'Une carte vide, prête à accueillir tes idées.','lore-map-empty');if(!archived)empty.append(button('＋ Première idée',()=>openForm(), 'primary'));stage.append(empty);}
    applyTypeFilters(false);if(fresh||!layout.boxes.length||focusNext){fit();focusNext=null;}else drawView();watchTileArt();
