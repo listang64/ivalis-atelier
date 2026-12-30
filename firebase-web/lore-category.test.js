@@ -411,3 +411,19 @@ test('hiding creatures and characters recursively hides their descendants only, 
  assert.deepEqual(hidden('world','monsters','characters'),[]);
  assert.deepEqual(hidden('monsters','characters'),[]);
 });
+
+test('chat Enter submits on hardware and touch keyboard, preserves Shift+Enter and IME',async()=>{
+ const {bindLoreChatEnter}=await import('./lore-map.js');
+ const handlers={},attrs={};const field={setAttribute:(k,v)=>attrs[k]=v,addEventListener:(k,fn)=>handlers[k]=fn};
+ let sent=0;bindLoreChatEnter(field,()=>sent++);assert.equal(attrs.enterkeyhint,'send');
+ const event=(type,props={})=>{let prevented=false;handlers[type]({cancelable:true,...props,preventDefault:()=>{prevented=true;}});return prevented;};
+ assert.equal(event('keydown',{key:'Enter'}),true);assert.equal(sent,1);
+ assert.equal(event('keydown',{key:'Enter',shiftKey:true}),false);
+ assert.equal(event('beforeinput',{inputType:'insertLineBreak'}),false);event('keyup',{key:'Enter'});assert.equal(sent,1);
+ assert.equal(event('beforeinput',{inputType:'insertLineBreak'}),true);assert.equal(sent,2);
+ assert.equal(event('beforeinput',{inputType:'insertParagraph'}),true);assert.equal(sent,3);
+ assert.equal(event('beforeinput',{inputType:'insertText',data:'\n'}),true);assert.equal(sent,4);
+ assert.equal(event('beforeinput',{inputType:'insertFromPaste',data:'a\nb'}),false);
+ event('compositionstart');assert.equal(event('keydown',{key:'Enter'}),false);assert.equal(event('beforeinput',{inputType:'insertLineBreak'}),false);event('compositionend');
+ assert.equal(event('keydown',{key:'Enter',isComposing:true}),false);assert.equal(sent,4);
+});

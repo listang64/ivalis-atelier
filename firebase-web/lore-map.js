@@ -6,6 +6,27 @@ import {layoutLore,tileWidth,tileHeight,wirePath} from './lore-layout.js';
 import {worldTypes,loreGroup,sameLoreGroup,loreTypeLabel,loreTileDimensions,parentCandidates,isLoreNucleus,loreBranch,loreBranchSnapshot,loreAncestry} from './lore-types.js';
 export const loreSections=[['world','Monde','◎'],['scenarios','Scénarios','✧'],['other','Autre','○']];
 // Round only the displayed average; votes and graph ordering remain exact.
+// Desktop keyboards and touch keyboards can deliver Enter through different
+// events. Intercept both without swallowing Shift+Enter or IME composition.
+export function bindLoreChatEnter(field,submit){
+ let shiftEnter=false,composing=false;
+ field.setAttribute('enterkeyhint','send');
+ field.addEventListener('compositionstart',()=>{composing=true;});
+ field.addEventListener('compositionend',()=>{composing=false;});
+ field.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'){shiftEnter=false;return;}
+  shiftEnter=e.shiftKey;
+  if(shiftEnter||composing||e.isComposing||e.keyCode===229)return;
+  e.preventDefault();submit();
+ });
+ field.addEventListener('keyup',e=>{if(e.key==='Enter'||e.key==='Shift')shiftEnter=false;});
+ field.addEventListener('blur',()=>{shiftEnter=false;composing=false;});
+ field.addEventListener('beforeinput',e=>{
+  const newline=e.inputType==='insertLineBreak'||e.inputType==='insertParagraph'||e.inputType==='insertText'&&e.data==='\n';
+  if(!newline||shiftEnter||composing||e.isComposing||!e.cancelable)return;
+  e.preventDefault();submit();
+ });
+}
 export const displayedLoreScore=i=>i.vote_count?String(Math.ceil(i.average)):'—';
 export const loreIndividualVotes=i=>['nico','ben'].map(role=>({role,label:role==='nico'?'Note de Nico':'Note de Ben',rating:i.comments?.[role]?.rating??null}));
 // Stable scattered timings give each wire a quiet, independent pulse without
@@ -626,7 +647,7 @@ function mountLore(){
   finally{if(request===chatRequest)chatLoading=false;}
  }
  chatText.addEventListener('input',()=>{if(chatIdea)drafts.set(chatIdea,chatText.value);});
- chatText.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!window.matchMedia('(pointer:coarse)').matches){e.preventDefault();chatForm.requestSubmit();}});
+ bindLoreChatEnter(chatText,()=>chatForm.requestSubmit());
  chatForm.onsubmit=e=>{e.preventDefault();void sendChat(chatText.value.trim());};
  async function sendChat(message,quick=false){
   if(!chatIdea||!detail.open||chatSending||chatForm.hidden||!message)return;
