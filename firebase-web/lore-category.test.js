@@ -394,3 +394,20 @@ test('new exact game style replaces stale cached defaults while preserving model
  const canonical=localImageProfile(doc,storage);assert.equal(canonical.style,ivalisVisualStyle);assert.equal(canonical.settings.character.quality,'medium');assert.equal(canonical.settings.character.model,'gpt-image-2.5-sunburst');
  canonical.style='Explicit override';saveLocalImageProfile(canonical,doc,storage);assert.equal(localImageProfile(doc,storage).style,'Explicit override');
 });
+
+test('individual notes show exact current votes, never rounded average or old comment grade',async()=>{
+ const {loreIndividualVotes}=await import('./lore-map.js');
+ assert.deepEqual(loreIndividualVotes({average:2.5,own_rating:3,comments:{nico:{rating:3,comment_rating:5},ben:{rating:2}}}).map(x=>x.rating),[3,2]);
+ assert.deepEqual(loreIndividualVotes({comments:{nico:{rating:null,comment_rating:5},ben:{rating:4}}}).map(x=>x.rating),[null,4]);
+});
+
+test('hiding creatures and characters recursively hides their descendants only, regardless of type',async()=>{
+ const {loreHiddenBranches}=await import('./lore-map.js');
+ const rows=[{id:'root',category:'world'},{id:'m',category:'monsters',parent_id:'root'},{id:'w',category:'world',parent_id:'m'},{id:'p',category:'characters',parent_id:'w'},{id:'leaf',category:'world',parent_id:'p'},{id:'independent',category:'characters',parent_id:'root'},{id:'still',category:'world',parent_id:'root'}];
+ const hidden=(...types)=>[...loreHiddenBranches(rows,new Set(types))].sort();
+ assert.deepEqual(hidden('world','characters'),['leaf','m','p','w']);
+ assert.deepEqual(hidden('world','monsters'),['independent','leaf','p']);
+ assert.deepEqual(hidden('world'),['independent','leaf','m','p','w']);
+ assert.deepEqual(hidden('world','monsters','characters'),[]);
+ assert.deepEqual(hidden('monsters','characters'),[]);
+});

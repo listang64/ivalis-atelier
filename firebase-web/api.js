@@ -63,12 +63,13 @@ export function createAPI(store,{role,uid,release,now=()=>Date.now(),newId=uuid,
    // check unread state without downloading entire conversations.
    if(id&&method==='GET'){
     if(!includeComments)notFound();const idea=await get('lore_ideas',id);if(!idea||idea.state==='deleted')notFound();
-    const [legacyNico,legacyBen,legacyRead,read,rows]=await Promise.all([
+    const [legacyNico,legacyBen,legacyRead,read,rows,reactions]=await Promise.all([
      get('lore_comments',id+'_nico'),get('lore_comments',id+'_ben'),get('lore_comment_reads',id+'_'+role),
-     get('lore_chat_reads',id+'_'+role),list('lore_chat_messages',['idea_id','==',id])]);
+     get('lore_chat_reads',id+'_'+role),list('lore_chat_messages',['idea_id','==',id]),list('lore_chat_reactions',['idea_id','==',id])]);
     const legacy=[legacyNico,legacyBen].filter(c=>c?.text).map(c=>({id:'legacy-'+c.author_role,author_role:c.author_role,text:c.text,legacy:true,rev:c.rev,rating:c.rating,unread:c.author_role!==role&&c.rev>(legacyRead?.rev??0)}));
     const messages=rows.sort((a,b)=>a.seq-b.seq).map(m=>({...m,unread:m.author_role!==role&&m.seq>(read?.seq??0)}));
-    return json({messages:[...legacy,...messages],active:idea.state==='active'});
+    const liked=new Map();for(const r of reactions)if(r.liked){if(!liked.has(r.message_id))liked.set(r.message_id,[]);liked.get(r.message_id).push(r.author_role);}
+    return json({messages:[...legacy,...messages].map(m=>({...m,reactions:(liked.get(m.id)??[]).sort()})),active:idea.state==='active'});
    }
    if(id&&method==='PATCH'&&input.action==='chat_send'){
     if(!includeComments)notFound();const {message_id,message}=input;
@@ -80,6 +81,16 @@ export function createAPI(store,{role,uid,release,now=()=>Date.now(),newId=uuid,
      tr.set('lore_chat_messages',message_id,{id:message_id,idea_id:id,author_role:role,text:message.trim(),seq,created_at:t});
      tr.set('lore_chat_threads',id,{idea_id:id,seq,last_id:message_id,last_nico:thread?.last_nico??0,last_ben:thread?.last_ben??0,['last_'+role]:seq});
      return json({id:message_id,seq,changed:true},201);});
+   }
+   if(id&&method==='PATCH'&&input.action==='chat_react'){
+    if(!includeComments)notFound();const {message_id,liked}=input;
+    const legacy=message_id==='legacy-nico'||message_id==='legacy-ben';
+    if(typeof message_id!=='string'||(!legacy&&!allowedUUID.test(message_id))||typeof liked!=='boolean')bad('Réaction invalide.');
+    const key=id+'_'+message_id+'_'+role;
+    return tx(async tr=>{const idea=await tr.get('lore_ideas',id),m=await tr.get(legacy?'lore_comments':'lore_chat_messages',legacy?id+'_'+message_id.slice(7):message_id),old=await tr.get('lore_chat_reactions',key);
+     if(!idea||idea.state!=='active'||!m||m.idea_id!==id||!m.text)notFound();
+     if((old?.liked??false)===liked)return json({id:message_id,changed:false});
+     tr.set('lore_chat_reactions',key,{idea_id:id,message_id,author_role:role,liked});return json({id:message_id,changed:true});});
    }
    if(id&&method==='PATCH'&&input.action==='chat_seen'){
     if(!includeComments)notFound();const {message_id}=input;if(typeof message_id!=='string'||!allowedUUID.test(message_id))bad('Message introuvable.');

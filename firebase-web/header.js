@@ -1,6 +1,8 @@
 import {installOpenAIKeyUI} from './openai-image.js';
+export function isIPadDevice(nav=globalThis.navigator){return !!nav&&(/iPad/i.test(nav.userAgent??'')||(nav.platform==='MacIntel'&&nav.maxTouchPoints>1));}
 // A native disclosure keeps all account controls accessible without crowding navigation.
 export function installHeader(doc=document,win=window){
+ doc.documentElement.classList.toggle('atelier-ipad',isIPadDevice(win.navigator));
  const settings=doc.getElementById('atelierSettings');
  installOpenAIKeyUI(doc);
  const trigger=doc.getElementById('settingsToggle');

@@ -171,6 +171,20 @@ service cloud.firestore {
       allow update: if member() && validChatRead(request.resource.data,id) &&
         request.resource.data.seq > resource.data.seq && request.resource.data.idea_id == resource.data.idea_id;
     }
+    function validChatReaction(d,id) {
+      return d.keys().hasOnly(['idea_id','message_id','author_role','liked']) && loreId(d.idea_id) &&
+        d.author_role == role() && d.liked is bool && id == d.idea_id + '_' + d.message_id + '_' + role() &&
+        loreIdea(d.idea_id).state == 'active' &&
+        ((loreId(d.message_id) && get(chatMessage(d.message_id)).data.idea_id == d.idea_id) ||
+         (d.message_id == 'legacy-nico' && get(/databases/$(database)/documents/lore_comments/$(d.idea_id + '_nico')).data.text.size() > 0) ||
+         (d.message_id == 'legacy-ben' && get(/databases/$(database)/documents/lore_comments/$(d.idea_id + '_ben')).data.text.size() > 0));
+    }
+    match /lore_chat_reactions/{id} {
+      allow read: if member();
+      allow create: if member() && validChatReaction(request.resource.data,id);
+      allow update: if member() && validChatReaction(request.resource.data,id) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['liked']);
+    }
     function loreId(id) { return id is string && id.matches('[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}'); }
     function loreMapCategory(c) { return c in ['world','monsters','characters'] ? 'world' : c; }
     function validLoreParent(d,id) {

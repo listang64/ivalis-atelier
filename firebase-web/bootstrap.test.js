@@ -48,3 +48,12 @@ test('direct access to patch tab opens only after authorization; failed history 
  assert.equal(app.get('privateApp').hidden,false);assert.equal(app.modules(),1);assert.deepEqual(app.reads,['patch_notes']);
  app.patches.reject(new Error('offline'));await new Promise(setImmediate);assert.match(app.get('.patch-list').textContent,/Impossible/);assert.equal(app.get('privateApp').hidden,false);
 });
+
+test('extra header inset is exclusive to iPadOS, including desktop-mode Safari',async()=>{
+ const {isIPadDevice}=await import('./header.js');
+ assert.equal(isIPadDevice({userAgent:'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)',platform:'iPad',maxTouchPoints:5}),true);
+ assert.equal(isIPadDevice({userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X)',platform:'MacIntel',maxTouchPoints:5}),true);
+ assert.equal(isIPadDevice({userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)',platform:'iPhone',maxTouchPoints:5}),false);
+ assert.equal(isIPadDevice({userAgent:'Macintosh',platform:'MacIntel',maxTouchPoints:0}),false);
+ assert.equal(isIPadDevice({userAgent:'Android',platform:'Linux armv8',maxTouchPoints:5}),false);
+});

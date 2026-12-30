@@ -132,3 +132,18 @@ test('private append-only discussion: atomic sequence, author, receipt and legac
  r=await call(c,path,'PATCH',{action:'chat_seen',message_id:msg2});assert.equal(r.status,200,await r.clone().text());
  assert.equal((await (await call(c,'/api/lore')).json()).ideas.find(i=>i.id===id).unread_comment,false);
 });
+
+test('reaction documents require an actual message and the authenticated author role',async()=>{
+ const p=await call(a,'/api/lore','POST',{category:'world',title:'Réagir',details:'',rating:3}),id=(await p.json()).id,path='/api/lore/'+id;
+ const msg=crypto.randomUUID(),send=await call(c,path,'PATCH',{action:'chat_send',message:'👍',message_id:msg});assert.equal(send.status,201,await send.clone().text());
+ let r=await call(a,path,'PATCH',{action:'chat_react',message_id:msg,liked:true});assert.equal(r.status,200,await r.clone().text());
+ r=await call(c,path,'PATCH',{action:'chat_react',message_id:msg,liked:true});assert.equal(r.status,200,await r.clone().text());
+ const ref=doc(n,'lore_chat_reactions',id+'_'+msg+'_nico'),row=(await getDoc(ref)).data();
+ await assertFails(setDoc(doc(b,'lore_chat_reactions',id+'_'+msg+'_nico'),{...row,liked:false}));
+ await assertFails(getDoc(doc(x,'lore_chat_reactions',id+'_'+msg+'_nico')));await assertFails(getDoc(doc(anon,'lore_chat_reactions',id+'_'+msg+'_nico')));
+ const fake=crypto.randomUUID();await assertFails(setDoc(doc(n,'lore_chat_reactions',id+'_'+fake+'_nico'),{...row,message_id:fake}));
+ r=await call(a,path,'PATCH',{action:'chat_react',message_id:msg,liked:false});assert.equal(r.status,200,await r.clone().text());
+ assert.deepEqual((await (await call(c,path)).json()).messages[0].reactions,['ben']);
+ await call(a,path,'PATCH',{action:'comment',comment:'Ancien',comment_rev:0,vote_round:0,rating:3});
+ r=await call(c,path,'PATCH',{action:'chat_react',message_id:'legacy-nico',liked:true});assert.equal(r.status,200,await r.clone().text());
+});

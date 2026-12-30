@@ -443,7 +443,7 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 .lore-compact-filters .lore-attention-filter{color:#e6c45f;border-color:#85713c;background:#322719;opacity:1}
 .lore-compact-filters .lore-attention-filter.active{color:#ffe59a;border-color:#f0c758;background:#513b15;box-shadow:0 0 12px #f2c65c55}
 .lore-attention-pulse .lore-filter-icon{animation:lore-attention-glow 2.1s ease-in-out infinite}
-@keyframes lore-attention-glow{0%,100%{opacity:.68;filter:drop-shadow(0 0 0 #f6d06300)}50%{opacity:1;filter:drop-shadow(0 0 6px #f6d063c9)}}
+@keyframes lore-attention-glow{0%,100%{color:#8e8a9b;opacity:1;filter:drop-shadow(0 0 0 #f6d06300)}50%{color:#ffe36d;opacity:1;filter:drop-shadow(0 0 7px #f6d063e8)}}
 @media(prefers-reduced-motion:reduce){.lore-attention-pulse .lore-filter-icon{animation:none;filter:drop-shadow(0 0 3px #f6d06388)}}
 @media(max-width:600px){
  #loreTree.lore-fullscreen .lore-map-navigation .lore-world-filters{flex-wrap:wrap}
@@ -452,3 +452,16 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 
 /* No pending vote or comment: the bulb is grey and the now-empty filter clears automatically. */
 .lore-compact-filters .lore-attention-filter.lore-attention-empty{color:#8e8a9b;border-color:#494653;background:#1a1924;box-shadow:none;opacity:.68}
+
+.lore-individual-votes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.lore-individual-note{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;padding:5px 8px;border-radius:8px;background:#171724;border:1px solid #343044;color:#c8b7f7;font-size:.81rem}
+.lore-individual-note[data-role=ben]{color:#9edce4}.lore-individual-note strong{white-space:nowrap;color:inherit;font-size:.92rem}
+@media(max-width:350px){.lore-individual-note{padding:5px;gap:3px;font-size:.74rem}.lore-individual-note strong{font-size:.82rem}}
+.lore-chat-bubble{position:relative}
+#loreComments .lore-chat-thumb{min-width:40px;min-height:44px;padding:8px;font-size:1.15rem;border-color:#554276;background:#2e2546}
+#loreComments .lore-chat-react-action{position:absolute;z-index:2;right:4px;top:-7px;min-width:32px;min-height:32px;padding:4px 7px;font-size:.74rem;border:1px solid #a68fee;border-radius:16px;background:#392c54;box-shadow:0 2px 6px #0008;opacity:0;pointer-events:none}
+#loreComments .lore-chat-bubble.lore-react-open .lore-chat-react-action,#loreComments .lore-chat-react-action:focus-visible{opacity:1;pointer-events:auto}
+@media(hover:hover){#loreComments .lore-chat-bubble:hover .lore-chat-react-action{opacity:1;pointer-events:auto}}
+#loreComments .lore-chat-reaction{display:block;width:max-content;min-width:30px;min-height:27px;margin:6px 0 -3px auto;border:1px solid #55536b;background:#141420;border-radius:18px;padding:3px 7px;font-size:.76rem;line-height:1.2}
+#loreComments .lore-chat-reaction[aria-pressed=true]{border-color:#b29aef;background:#453467}
+@media(pointer:coarse){.lore-chat-bubble,.lore-chat-message{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}}

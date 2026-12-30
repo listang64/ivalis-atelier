@@ -20,3 +20,8 @@
 @media(max-width:570px){.board-summary{align-items:flex-start;width:100%}.board-summary #new{align-self:stretch}.board-summary .metrics{max-width:100%}}
 
 @media(max-width:940px){#settingsPanel{top:calc(100% + 3.25rem)}}
+
+/* The iPad's top system overlay can cover a few pixels of navigation.
+   Leave a small additional inset only on iPadOS, including desktop-mode Safari. */
+.atelier-ipad .bar{padding-block-start:calc(.7rem + 8px)}
+@media(max-width:940px){.atelier-ipad .bar{padding-block-start:calc(.48rem + 8px)}}

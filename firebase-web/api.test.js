@@ -166,3 +166,19 @@ test('lore chat preserves legacy comments, appends messages, and tracks each rea
  assert.equal((await call(m,path)).status,404);assert.equal((await call(m,path,'PATCH',{action:'chat_send',message:'Blocked',message_id:crypto.randomUUID()})).status,404);assert.equal((await read(m)).unread_comment,undefined);
  await call(n,path,'PATCH',{action:'archive'});assert.equal((await get(b,path)).messages.length,4);assert.equal((await call(b,path,'PATCH',{action:'chat_send',message:'Archived',message_id:crypto.randomUUID()})).status,404);
 });
+
+test('thumb reactions are per-person and do not send a message or change votes',async()=>{
+ const p=await call(n,'/api/lore','POST',{category:'world',title:'Réactions',details:'',rating:3}),id=(await p.json()).id,path='/api/lore/'+id;
+ await call(b,path,'PATCH',{action:'vote',rating:2});await call(b,path,'PATCH',{action:'comment',comment:'Ancien',comment_rev:0,vote_round:0,rating:2});
+ const msg=crypto.randomUUID();await call(b,path,'PATCH',{action:'chat_send',message:'👍',message_id:msg});
+ const react=(who,message_id,liked)=>call(who,path,'PATCH',{action:'chat_react',message_id,liked});
+ assert.equal((await react(n,msg,true)).status,200);assert.equal((await react(n,msg,true)).status,200);
+ assert.equal((await react(b,msg,true)).status,200);assert.equal((await react(n,'legacy-ben',true)).status,200);
+ let data=await get(n,path);assert.equal(data.messages.length,2);assert.deepEqual(data.messages[1].reactions,['ben','nico']);assert.deepEqual(data.messages[0].reactions,['nico']);
+ await react(n,msg,false);data=await get(b,path);assert.deepEqual(data.messages[1].reactions,['ben']);
+ assert.equal((await react(n,crypto.randomUUID(),true)).status,404);
+ assert.equal((await react(n,msg,'yes')).status,400);
+ const rows=(await get(n,'/api/lore')).ideas.find(i=>i.id===id);assert.equal(rows.comments.nico.rating,3);assert.equal(rows.comments.ben.rating,2);assert.equal(rows.average,2.5);
+ const muse=createAPI(store,{role:'nico',uid:'muse',includeComments:false,release:async()=>''});assert.equal((await react(muse,msg,true)).status,404);
+ await call(n,path,'PATCH',{action:'archive'});assert.equal((await react(n,msg,true)).status,404);
+});
