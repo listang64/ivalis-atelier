@@ -189,19 +189,15 @@ function mountLore(){
  const mapPreview=el('dialog',null,'lore-map-photo-preview'),mapPreviewTitle=el('strong'),mapPreviewImage=el('img'),mapPreviewStatus=el('span','Chargement…','lore-byline');
  const mapPreviewClose=button(null,()=>hideMapPreview(true),'lore-map-photo-close');
  mapPreview.id='loreMapPhotoPreview';mapPreview.setAttribute('aria-label','Aperçu de l’illustration');mapPreviewClose.setAttribute('aria-label','Fermer l’aperçu');mapPreviewClose.autofocus=true;mapPreviewImage.draggable=false;mapPreviewTitle.id='loreMapPhotoTitle';mapPreview.setAttribute('aria-labelledby',mapPreviewTitle.id);mapPreviewClose.append(mapPreviewImage,mapPreviewTitle,mapPreviewStatus);mapPreview.append(mapPreviewClose);document.body.append(mapPreview);
- let previewAnchor=null,previewSequence=0,previewURL=null,lastMouse=null,dismissedAt=null;
+ let previewAnchor=null,previewSequence=0,previewURL=null;
  function hideMapPreview(restoreFocus=false){
   if(!previewAnchor&&!mapPreview.open)return;
   previewSequence++;const anchor=previewAnchor;previewAnchor=null;
-  if(anchor)anchor.setAttribute('aria-expanded','false');dismissedAt=lastMouse;
+  if(anchor)anchor.setAttribute('aria-expanded','false');
   if(mapPreview.open)mapPreview.close();document.documentElement.classList.remove('lore-photo-active');
   mapPreviewImage.hidden=true;mapPreviewImage.removeAttribute('src');if(previewURL)URL.revokeObjectURL(previewURL);previewURL=null;
   if(restoreFocus&&anchor?.isConnected)anchor.focus({preventScroll:true});
  }
- // Closing a full-window hover preview can put the pointer back over its badge.
- // Require a genuine move outside that badge before reopening on hover.
- document.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'){lastMouse={x:e.clientX,y:e.clientY};if(dismissedAt&&Math.hypot(lastMouse.x-dismissedAt.x,lastMouse.y-dismissedAt.y)>=3)dismissedAt=null;}},{passive:true});
- const freshHover=e=>{const p={x:e.clientX,y:e.clientY};lastMouse=p;if(dismissedAt&&Math.hypot(p.x-dismissedAt.x,p.y-dismissedAt.y)<3)return false;dismissedAt=null;return true;};
  mapPreview.addEventListener('cancel',e=>{e.preventDefault();hideMapPreview(true);});
  mapPreview.addEventListener('close',()=>{if(!mapPreview.open)hideMapPreview();});
  mapPreview.addEventListener('contextmenu',e=>{e.preventDefault();hideMapPreview(true);});
@@ -517,7 +513,7 @@ function mountLore(){
  function tile(box){const i=box.idea,n=button(null,()=>selectTile(i.id),'lore-card lore-tile');n.dataset.idea=i.id;n.dataset.type=i.category;n.classList.toggle('lore-with-photo',!!i.image_asset);const geom=loreTileDimensions(i.category);n.style.left=(box.x+(tileWidth-geom.w)/2)+'px';n.style.top=(box.y+(tileHeight-geom.h)/2)+'px';n.style.width=geom.w+'px';n.style.height=geom.h+'px';n.style.scale=String(box.scale??1);n.setAttribute('aria-label',`${capitalizeLoreTitle(i.title)}, ${i.vote_count?displayedLoreScore(i)+' sur 5':'sans note'}${i.is_place?', lieu':''}${isLoreAwaitingVote(i)?', à noter':''}${i.unread_idea?', non lue':''}${i.unread_comment?', nouveau commentaire':''}`);n.setAttribute('aria-description','Premier appui : mettre en lumière la branche. Deuxième appui : ouvrir l’idée.');decorate(n,i);if(i.image_asset){const art=el('img',null,'lore-tile-art');art.alt='';art.setAttribute('aria-hidden','true');art.draggable=false;art.decoding='async';if(i.category==='monsters'||i.category==='characters'){const frame=el('span',null,i.category==='monsters'?'lore-creature-art-frame':'lore-character-art-frame');frame.setAttribute('aria-hidden','true');frame.append(art);n.append(frame);}else n.append(art);}const top=el('span',null,'lore-tile-top');top.append(el('span',i.author,'lore-byline'),score(i));n.append(top,el('strong',capitalizeLoreTitle(i.title),'lore-tile-title'),el('span',tileStatus(i),'lore-vote-count'));return n;}
  function chatBadge(box){const i=box.idea;if(!i.unread_comment)return null;const geom=loreTileDimensions(i.category),b=button(null,()=>openDetail(i.id),'lore-chat-badge');b.dataset.type=i.category;b.dataset.commentIdea=i.id;b.style.left=(box.x+tileWidth/2)+'px';b.style.top=(box.y+tileHeight/2+geom.h/2*(box.scale??1))+'px';b.setAttribute('aria-label','Nouvelle discussion : '+i.title);b.title='Lire les nouveaux messages';for(let j=0;j<3;j++){const dot=el('span');dot.setAttribute('aria-hidden','true');b.append(dot);}return b;}
  function photoBadge(box){const i=box.idea;if(!i.image_asset)return null;const geom=loreTileDimensions(i.category),b=button(null,()=>void showMapPreview(i,b),'lore-photo-badge');b.dataset.type=i.category;b.dataset.photoIdea=i.id;const dx=geom.shape==='rect'?geom.w/2-27:0,dy=geom.shape==='circle'?geom.h/2-31:geom.shape==='hexagon'?geom.h/2-48:geom.h/2-27;b.style.left=(box.x+tileWidth/2+dx*(box.scale??1))+'px';b.style.top=(box.y+tileHeight/2+dy*(box.scale??1))+'px';b.setAttribute('aria-label','Aperçu photo : '+i.title);b.setAttribute('aria-expanded','false');b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-controls',mapPreview.id);b.title='Voir l’illustration';const icon=svg('svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');const frame=svg('rect');for(const [k,v] of Object.entries({x:3,y:4,width:18,height:16,rx:2}))frame.setAttribute(k,v);const sun=svg('circle');sun.setAttribute('cx','9');sun.setAttribute('cy','9');sun.setAttribute('r','2');const peak=svg('path');peak.setAttribute('d','M4 17l5-5 4 4 3-3 4 4');icon.append(frame,sun,peak);b.append(icon);
-  b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!canvas?.dataset.interacting&&!mapPreview.open&&freshHover(e))void showMapPreview(i,b);});return b;
+  return b;
  }
  // Draw the effect in screen space, independent of SVG gradient animation
  // support. The map itself, its layout and clickable cards stay unchanged.
