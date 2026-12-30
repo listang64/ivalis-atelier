@@ -144,3 +144,25 @@ test('vote comments are personal shared feedback, with independent unread revisi
  const m=createAPI(store,{role:'nico',uid:'muse-uid',includeComments:false,release:async()=>''});
  assert.equal((await read(m)).comments,undefined);assert.equal((await call(m,path,'PATCH',{action:'comment_seen',comment_rev:1})).status,404);
 });
+
+test('lore chat preserves legacy comments, appends messages, and tracks each reader independently',async()=>{
+ const p=await call(n,'/api/lore','POST',{category:'world',title:'Discussion',details:'',rating:5}),id=(await p.json()).id,path='/api/lore/'+id;
+ const read=async who=>(await get(who,'/api/lore')).ideas.find(i=>i.id===id);
+ await call(n,path,'PATCH',{action:'comment',comment:'Ancien commentaire',comment_rev:0,vote_round:0,rating:5});
+ const send=async(who,message,message_id=crypto.randomUUID())=>{const r=await call(who,path,'PATCH',{action:'chat_send',message,message_id});assert.ok(r.ok,await r.clone().text());return message_id;};
+ const first=await send(b,'Message sans avoir voté'),second=await send(n,'Réponse'),third=await send(b,'Autre message');
+ await send(b,'Autre message',third);
+ const chat=await get(n,path);
+ assert.deepEqual(chat.messages.map(m=>m.text),['Ancien commentaire','Message sans avoir voté','Réponse','Autre message']);
+ assert.deepEqual(chat.messages.map(m=>m.unread),[false,true,false,true]);assert.equal((await read(n)).unread_comment,true);assert.equal((await read(b)).unread_comment,true);
+ assert.equal((await call(n,path,'PATCH',{action:'chat_seen',message_id:second})).status,404);
+ await call(n,path,'PATCH',{action:'chat_seen',message_id:first});assert.equal((await read(n)).unread_comment,true);
+ await call(n,path,'PATCH',{action:'chat_seen',message_id:third});assert.equal((await read(n)).unread_comment,false);
+ await call(n,path,'PATCH',{action:'chat_seen',message_id:first});assert.equal((await read(n)).unread_comment,false);
+ await call(b,path,'PATCH',{action:'chat_seen',message_id:second});assert.equal((await read(b)).unread_comment,true);
+ await call(b,path,'PATCH',{action:'comment_seen',comment_rev:1});assert.equal((await read(b)).unread_comment,false);
+ await call(b,path,'PATCH',{action:'vote',rating:3});assert.equal((await read(n)).unread_comment,false);assert.equal((await read(n)).vote_count,2);
+ const m=createAPI(store,{role:'nico',uid:'muse',includeComments:false,release:async()=>''});
+ assert.equal((await call(m,path)).status,404);assert.equal((await call(m,path,'PATCH',{action:'chat_send',message:'Blocked',message_id:crypto.randomUUID()})).status,404);assert.equal((await read(m)).unread_comment,undefined);
+ await call(n,path,'PATCH',{action:'archive'});assert.equal((await get(b,path)).messages.length,4);assert.equal((await call(b,path,'PATCH',{action:'chat_send',message:'Archived',message_id:crypto.randomUUID()})).status,404);
+});

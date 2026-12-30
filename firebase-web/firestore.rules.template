@@ -124,6 +124,53 @@ service cloud.firestore {
       allow update: if member() && validLoreCommentRead(request.resource.data,id) && request.resource.data.rev > resource.data.rev &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rev']);
     }
+    // Append-only discussion for Nico and Ben; no MCP or anonymous access.
+    function chatThread(id) { return /databases/$(database)/documents/lore_chat_threads/$(id); }
+    function chatMessage(id) { return /databases/$(database)/documents/lore_chat_messages/$(id); }
+    function validChatThread(d,id) {
+      return d.keys().hasOnly(['idea_id','seq','last_id','last_nico','last_ben']) &&
+        d.idea_id == id && loreId(id) && loreId(d.last_id) && d.seq is int && d.seq >= 1 &&
+        d.last_nico is int && d.last_ben is int && d.last_nico >= 0 && d.last_ben >= 0 &&
+        d.last_nico <= d.seq && d.last_ben <= d.seq && d['last_' + role()] == d.seq &&
+        loreIdea(id).state == 'active' && !exists(chatMessage(d.last_id)) &&
+        getAfter(chatMessage(d.last_id)).data.idea_id == id &&
+        getAfter(chatMessage(d.last_id)).data.author_role == role() &&
+        getAfter(chatMessage(d.last_id)).data.seq == d.seq;
+    }
+    match /lore_chat_threads/{id} {
+      allow read: if member();
+      allow create: if member() && validChatThread(request.resource.data,id) &&
+        request.resource.data.seq == 1 && request.resource.data['last_' + otherLoreRole()] == 0;
+      allow update: if member() && validChatThread(request.resource.data,id) &&
+        request.resource.data.seq == resource.data.seq + 1 &&
+        request.resource.data['last_' + otherLoreRole()] == resource.data['last_' + otherLoreRole()];
+    }
+    match /lore_chat_messages/{id} {
+      allow read: if member();
+      allow create: if member() && request.resource.data.keys().hasOnly(['id','idea_id','author_role','seq','text','created_at']) &&
+        loreId(id) && request.resource.data.id == id && loreId(request.resource.data.idea_id) &&
+        request.resource.data.author_role == role() && request.resource.data.seq is int && request.resource.data.seq >= 1 &&
+        text(request.resource.data.text,2000) && request.resource.data.text.matches('(?s).*\\S.*') &&
+        request.resource.data.created_at is int && request.resource.data.created_at >= 0 &&
+        loreIdea(request.resource.data.idea_id).state == 'active' &&
+        getAfter(chatThread(request.resource.data.idea_id)).data.last_id == id &&
+        getAfter(chatThread(request.resource.data.idea_id)).data.seq == request.resource.data.seq;
+    }
+    function validChatRead(d,id) {
+      return d.keys().hasOnly(['idea_id','viewer_role','seq','message_id']) &&
+        loreId(d.idea_id) && loreId(d.message_id) && d.viewer_role == role() && id == d.idea_id + '_' + role() &&
+        d.seq is int && d.seq >= 1 && loreIdea(d.idea_id).state != 'deleted' &&
+        get(chatMessage(d.message_id)).data.idea_id == d.idea_id &&
+        get(chatMessage(d.message_id)).data.author_role == otherLoreRole() &&
+        get(chatMessage(d.message_id)).data.seq == d.seq;
+    }
+    match /lore_chat_reads/{id} {
+      allow get: if member() && id.matches('[0-9a-f-]{36}_' + role());
+      allow list: if member() && resource.data.viewer_role == role();
+      allow create: if member() && validChatRead(request.resource.data,id);
+      allow update: if member() && validChatRead(request.resource.data,id) &&
+        request.resource.data.seq > resource.data.seq && request.resource.data.idea_id == resource.data.idea_id;
+    }
     function loreId(id) { return id is string && id.matches('[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}'); }
     function loreMapCategory(c) { return c in ['world','monsters','characters'] ? 'world' : c; }
     function validLoreParent(d,id) {

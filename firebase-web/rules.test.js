@@ -113,3 +113,22 @@ test('private vote comments and unread receipts are role-bound in real rules',as
  r=await call(a,path,'PUT',{title:'Feedback changed',details:'',rev:1});assert.equal(r.status,200,await r.clone().text());
  assert.equal((await find(c)).comments.nico.previous,true);await assertFails(setDoc(ref,{...comment,text:'Old version',rev:3}));
 });
+
+test('private append-only discussion: atomic sequence, author, receipt and legacy access',async()=>{
+ const p=await call(a,'/api/lore','POST',{category:'world',title:'Private conversation',details:'Test',rating:5}),id=(await p.json()).id,path='/api/lore/'+id;
+ const msg1=crypto.randomUUID(),msg2=crypto.randomUUID();
+ let r=await call(c,path,'PATCH',{action:'chat_send',message:'Bonjour',message_id:msg1});assert.equal(r.status,201,await r.clone().text());
+ r=await call(a,path,'PATCH',{action:'chat_send',message:'Salut',message_id:msg2});assert.equal(r.status,201,await r.clone().text());
+ const row=(await getDoc(doc(n,'lore_chat_messages',msg1))).data(),thread=(await getDoc(doc(n,'lore_chat_threads',id))).data();
+ assert.equal(thread.seq,2);assert.equal(thread.last_ben,1);assert.equal(thread.last_nico,2);
+ for(const db of [x,anon,unverified]){await assertFails(getDoc(doc(db,'lore_chat_messages',msg1)));await assertFails(getDoc(doc(db,'lore_chat_threads',id)));}
+ await assertFails(setDoc(doc(b,'lore_chat_messages',msg1),{...row,text:'Edited'}));
+ const fake=crypto.randomUUID();await assertFails(setDoc(doc(n,'lore_chat_messages',fake),{...row,id:fake,author_role:'nico',seq:3}));
+ await assertFails(setDoc(doc(b,'lore_chat_threads',id),{...thread,seq:3,last_ben:3,last_id:fake}));
+ r=await call(a,path,'PATCH',{action:'chat_seen',message_id:msg1});assert.equal(r.status,200,await r.clone().text());
+ await assertFails(getDoc(doc(b,'lore_chat_reads',id+'_nico')));
+ await assertFails(setDoc(doc(b,'lore_chat_reads',id+'_nico'),{idea_id:id,viewer_role:'nico',seq:1,message_id:msg1}));
+ const data=await (await call(c,path)).json();assert.deepEqual(data.messages.map(m=>m.unread),[false,true]);
+ r=await call(c,path,'PATCH',{action:'chat_seen',message_id:msg2});assert.equal(r.status,200,await r.clone().text());
+ assert.equal((await (await call(c,'/api/lore')).json()).ideas.find(i=>i.id===id).unread_comment,false);
+});
