@@ -375,3 +375,27 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 .lore-image-job-panel.collapsed{width:auto;max-width:calc(100vw - 24px)}
 .lore-image-job-panel.collapsed .lore-image-job-toggle{padding-inline:13px}
 .lore-image-job-toggle::after{margin-inline-start:12px}
+
+/* Lobby Lore editor: exact bullet lines and inline heading capsules, using
+   native textareas so the iPhone/iPad keyboard and selections work normally. */
+.lore-structured-editor{display:grid;gap:6px;min-width:0}
+#loreForm .lore-editor-top{display:flex;align-items:center;justify-content:space-between;color:#ddd9ee;font-size:.9rem;gap:8px}
+.lore-add-heading{font-size:.77rem;line-height:1.2;padding:.36rem .56rem;min-height:32px;color:#ded0ff;border-color:#55476f;background:#242039;border-radius:10px}
+.lore-editor-list{min-height:clamp(190px,32dvh,360px);padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:#11121c;display:grid;gap:1px;align-content:start}
+#loreDialog:has(.lore-rating[hidden]) .lore-editor-list{min-height:clamp(230px,40dvh,430px)}
+.lore-editor-row{min-width:0;display:flex;align-items:flex-start;gap:8px}
+.lore-editor-dot{flex:none;color:#b9a7ef;font-weight:650;font-size:1.04em;line-height:1.6;display:block;padding-top:1px}
+#loreForm .lore-editor-line{width:100%;min-width:0;min-height:26px;margin:0;padding:0;line-height:1.55;border:none;border-radius:0;background:transparent;resize:none;overflow:hidden;font-size:16px;box-shadow:none}
+#loreForm .lore-editor-line:focus{outline:none}
+.lore-editor-bullet-row:focus-within{background:#ffffff05;border-radius:5px}
+.lore-editor-hint{font-size:.75rem;color:var(--muted);padding-inline:1px}.lore-editor-hint.lore-editor-error{color:#ffb1b8}
+.lore-editor-heading-row{margin:.35rem 0 .24rem}
+.lore-text-heading{display:inline-block;width:fit-content;max-width:100%;padding:.28rem .58rem;border:1px solid #625583;border-radius:10px;background:#2c2543;color:#e0d4ff;font-size:1.08em;font-weight:750;line-height:1.35;text-align:left;overflow-wrap:anywhere;white-space:normal}
+.lore-heading-dialog{width:min(92vw,400px);padding:16px}.lore-heading-dialog input{font-size:16px}.lore-heading-dialog h2{font-size:1.12rem}.lore-heading-dialog button{min-height:44px}
+.lore-heading-remove{color:#ffb1b8;margin-right:auto}
+.lore-formatted-details{display:grid;gap:3px}
+.lore-formatted-line{display:flex;align-items:flex-start;gap:8px;min-width:0}
+.lore-formatted-line>span:last-child{min-width:0;overflow-wrap:anywhere}
+.lore-formatted-heading{margin:.45rem 0 .2rem;display:flex;justify-content:flex-start}
+.lore-formatted-heading:first-child{margin-top:0}
+@media(max-width:480px){.lore-editor-list{padding:9px}.lore-add-heading{min-height:36px}.lore-editor-row{gap:7px}}

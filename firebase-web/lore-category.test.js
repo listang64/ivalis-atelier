@@ -310,3 +310,16 @@ test('failed background upload retains image and retries storage only; preflight
  assert.equal(await mgr.start(i,{prompt:'A'}),false);failUpload=false;
  assert.equal(await mgr.retry('a',{...i,edit_rev:2}),true);assert.equal(generateCount,1);assert.equal(uploadCount,2);assert.equal(mgr.holdsPage(),false);
 });
+
+test('structured Lore keeps heading/bullet order and exact review offsets; legacy text remains unmarked',async()=>{
+ const {loreRows,serializeLoreRows,isStructuredLore,lorePlainText,loreFormatMarker}=await import('./lore-editor.js');
+ const rows=[{kind:'bullet',text:'Avant'},{kind:'heading',text:'Commerce'},{kind:'bullet',text:'Échange 🐺'},{kind:'heading',text:'Population'},{kind:'bullet',text:'Après'}];
+ const stored=serializeLoreRows(rows);assert.equal(stored,loreFormatMarker+'• Avant\n## Commerce\n• Échange 🐺\n## Population\n• Après');
+ assert.ok(isStructuredLore(stored));assert.equal(stored.trim(),stored);assert.equal(lorePlainText(stored),'• Avant\n## Commerce\n• Échange 🐺\n## Population\n• Après');
+ const parsed=loreRows(stored);assert.deepEqual(parsed.map(({kind,text})=>({kind,text})),rows);
+ for(const r of parsed)assert.equal(stored.slice(r.offset,r.offset+r.text.length),r.text);
+ const old='ARCHITECTURE\n- Ancien texte\n## littéral';assert.equal(isStructuredLore(old),false);assert.equal(lorePlainText(old),old);assert.equal(loreRows(old)[2].kind,'bullet');
+ assert.deepEqual(loreRows('• Une\n## Groupe\n- Deux',{paste:true}).map(x=>[x.kind,x.text]),[['bullet','Une'],['heading','Groupe'],['bullet','Deux']]);
+ const {loreIdeaPromptText}=await import('./lore-prompt.js');assert.equal(loreIdeaPromptText({title:'Ville',details:stored}),'Ville\n\n'+lorePlainText(stored));
+ assert.equal(serializeLoreRows([{kind:'bullet',text:' '},{kind:'bullet',text:''}]),'');
+});

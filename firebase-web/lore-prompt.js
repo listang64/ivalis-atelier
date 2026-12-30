@@ -1,3 +1,4 @@
+import {lorePlainText} from './lore-editor.js';
 export const ivalisVisualStyle=`Univers : Antiquité fantastique (Mythic Ancient Fantasy) : Antiquité gréco-romaine et magie. Bronze, cuir et lin, casques à cimier, chitons et capes. Jamais d'armure de plates médiévale, jamais d'arbalète ni d'arme à feu.
 
 Style artistique : Bande dessinée européenne moderne et esthétique d'animation 2D haut de gamme (type Fortiche ou Studio Mir), concept art stylisé dans un univers antique fantastique.
@@ -23,7 +24,7 @@ export const loreRaces=[
  {name:'Gob',description:"Petit être agile et ingénieux, curieux, habile en bricolage, invention et tâches de précision.",appearance:"Petite stature, peau verte, vert foncé ou gris-vert ; taille des oreilles et cheveux variables."},
  {name:'Éthéré',description:"Peuple nomade du désert d'Etheria, privé de la vue mais doté de sens extrêmement développés.",appearance:"Personnage aveugle ; masque et os apparents de la colonne vertébrale selon les caractéristiques individuelles."}
 ];
-export const loreIdeaPromptText=idea=>[idea.title,idea.details].filter(Boolean).join('\n\n');
+export const loreIdeaPromptText=idea=>[idea.title,lorePlainText(idea.details)].filter(Boolean).join('\n\n');
 
 export function loreImagePrompt(idea,{ideaText=loreIdeaPromptText(idea),race=null,raceText=null}={}){
  const raceBlock=idea.category==='characters'&&race?[

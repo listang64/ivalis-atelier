@@ -100,3 +100,18 @@ test('place flag is optional, shared, reversible and does not reset votes or lin
  await get(n,path,'PUT',{title:'Map place updated',details:'Text',rev:2,is_place:true});
  row=(await get(b,'/api/lore')).ideas.find(i=>i.id===p.id);assert.equal(row.is_place,true);assert.equal(row.vote_count,0);
 });
+
+test('structured lore text round-trips with headings and no schema migration, while old metadata-only edits keep votes',async()=>{
+ const {serializeLoreRows,isStructuredLore,loreRows}=await import('./lore-editor.js');
+ const {id:legacy}=await get(n,'/api/lore','POST',{title:'Fiche ancienne',category:'world',details:'ARCHITECTURE\n- Ancien texte',rating:5});
+ await get(b,'/api/lore/'+legacy,'PATCH',{action:'vote',rating:4});
+ const edited=await get(n,'/api/lore/'+legacy,'PUT',{title:'Fiche ancienne',details:'ARCHITECTURE\n- Ancien texte',rev:1,space_extra:true});
+ assert.equal(edited.votes_reset,false);
+ let item=(await get(n,'/api/lore')).ideas.find(i=>i.id===legacy);assert.equal(item.details,'ARCHITECTURE\n- Ancien texte');assert.equal(item.vote_count,2);assert.equal(isStructuredLore(item.details),false);
+ const details=serializeLoreRows([{kind:'heading',text:'Architecture'},{kind:'bullet',text:'Ancien texte'},{kind:'bullet',text:'Nouveau texte'}]);
+ const creation=await call(n,'/api/lore','POST',{title:'Nouvelle fiche',category:'world',details,rating:5});assert.equal(creation.status,201);
+ const {id:newId}=await creation.json();assert.equal((await get(b,'/api/lore')).ideas.find(i=>i.id===newId).details,details);
+ const r=await get(n,'/api/lore/'+legacy,'PUT',{title:'Fiche ancienne',details,rev:2});assert.equal(r.votes_reset,true);
+ item=(await get(b,'/api/lore')).ideas.find(i=>i.id===legacy);assert.equal(item.details,details);assert.equal(item.vote_count,0);
+ const last=loreRows(item.details).at(-1);assert.ok(item.review.details.slice(last.offset,last.offset+last.text.length).includes('1'));
+});
