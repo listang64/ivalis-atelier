@@ -462,6 +462,12 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 #loreComments .lore-chat-react-action{position:absolute;z-index:2;right:4px;top:-7px;min-width:32px;min-height:32px;padding:4px 7px;font-size:.74rem;border:1px solid #a68fee;border-radius:16px;background:#392c54;box-shadow:0 2px 6px #0008;opacity:0;pointer-events:none}
 #loreComments .lore-chat-bubble.lore-react-open .lore-chat-react-action,#loreComments .lore-chat-react-action:focus-visible{opacity:1;pointer-events:auto}
 @media(hover:hover){#loreComments .lore-chat-bubble:hover .lore-chat-react-action{opacity:1;pointer-events:auto}}
-#loreComments .lore-chat-reaction{display:block;width:max-content;min-width:30px;min-height:27px;margin:6px 0 -3px auto;border:1px solid #55536b;background:#141420;border-radius:18px;padding:3px 7px;font-size:.76rem;line-height:1.2}
+/* Keep half of the reaction badge over the message and half under it. */
+.lore-chat-row:has(.lore-chat-reaction){padding-bottom:14px}
+#loreComments .lore-chat-reaction{position:absolute;z-index:1;right:5px;bottom:-1px;transform:translateY(50%);display:block;width:max-content;min-width:30px;min-height:27px;margin:0;border:1px solid #55536b;background:#141420;border-radius:18px;padding:3px 7px;font-size:.76rem;line-height:1.2;box-shadow:0 2px 6px #0007}
 #loreComments .lore-chat-reaction[aria-pressed=true]{border-color:#b29aef;background:#453467}
 @media(pointer:coarse){.lore-chat-bubble,.lore-chat-message{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}}
+
+#loreComments .lore-chat-bubble.lore-chat-thumb-only{background:none;border:0;border-radius:0;padding:2px 6px;box-shadow:none}
+#loreComments .lore-chat-thumb-only .lore-chat-message{font-size:2.15rem;line-height:1.2}
+#loreComments .lore-chat-thumb-only .lore-chat-reaction{bottom:0}

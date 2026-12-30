@@ -427,3 +427,9 @@ test('chat Enter submits on hardware and touch keyboard, preserves Shift+Enter a
  event('compositionstart');assert.equal(event('keydown',{key:'Enter'}),false);assert.equal(event('beforeinput',{inputType:'insertLineBreak'}),false);event('compositionend');
  assert.equal(event('keydown',{key:'Enter',isComposing:true}),false);assert.equal(sent,4);
 });
+
+test('standalone thumbs are rendered as emoji only, not text with thumbs',async()=>{
+ const {isThumbOnlyMessage}=await import('./lore-map.js');
+ for(const text of ['👍',' 👍 ','👍🏽','👍️'])assert.equal(isThumbOnlyMessage(text),true);
+ for(const text of ['Super 👍','👍👍','👍 ok','👎',''])assert.equal(isThumbOnlyMessage(text),false);
+});

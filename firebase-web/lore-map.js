@@ -27,6 +27,7 @@ export function bindLoreChatEnter(field,submit){
   e.preventDefault();submit();
  });
 }
+export const isThumbOnlyMessage=text=>/^👍[\uFE0E\uFE0F]?[\u{1F3FB}-\u{1F3FF}]?$/u.test(String(text??'').trim());
 export const displayedLoreScore=i=>i.vote_count?String(Math.ceil(i.average)):'—';
 export const loreIndividualVotes=i=>['nico','ben'].map(role=>({role,label:role==='nico'?'Note de Nico':'Note de Ben',rating:i.comments?.[role]?.rating??null}));
 // Stable scattered timings give each wire a quiet, independent pulse without
@@ -611,7 +612,10 @@ function mountLore(){
    const row=el('div',null,'lore-chat-row'),bubble=el('article',null,'lore-chat-bubble'),header=el('div',null,'lore-chat-meta');
    row.dataset.messageId=m.id;row.classList.toggle('own',m.author_role===me());
    const time=m.legacy?'Ancien commentaire':new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris'}).format(new Date(m.created_at));
-   header.append(el('strong',commentRoleName(m.author_role)),el('small',time));bubble.append(header,el('div',m.text,'lore-chat-message'));row.append(bubble);
+   const thumbOnly=isThumbOnlyMessage(m.text);
+   if(thumbOnly){bubble.classList.add('lore-chat-thumb-only');bubble.setAttribute('aria-label','Pouce envoyé par '+commentRoleName(m.author_role));}
+   else{header.append(el('strong',commentRoleName(m.author_role)),el('small',time));bubble.append(header);}
+   bubble.append(el('div',m.text,'lore-chat-message'));row.append(bubble);
    const likes=m.reactions??[],liked=likes.includes(me());
    if(likes.length){const chip=button('👍'+(likes.length>1?' '+likes.length:''),()=>void reactTo(m),'lore-chat-reaction');chip.title=likes.map(commentRoleName).join(', ');chip.setAttribute('aria-label',(liked?'Retirer ta réaction. ':'Ajouter une réaction. ')+chip.title);chip.setAttribute('aria-pressed',String(liked));chip.disabled=chatForm.hidden;bubble.append(chip);}
    if(!chatForm.hidden){
