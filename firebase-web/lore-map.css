@@ -16,7 +16,7 @@
 #loreForm .actions{position:sticky;bottom:0;z-index:1;background:#151626;padding:.5rem 0 .1rem}
 /* One world map: rectangles, round monsters and hexagonal characters. */
 .lore-type-filters{display:flex;flex-wrap:wrap;gap:.45rem;margin:0 0 .65rem}.lore-type-filter{display:flex;align-items:center;gap:.45rem;min-height:44px;background:#1a1725;border-color:#514461;color:var(--muted);font-size:.875rem;opacity:.65}.lore-type-filter.active{border-color:#b4a1ff;color:#f5efff;background:#382b51;opacity:1}.lore-filter-icon{width:18px;height:13px;border:1.6px solid currentColor;border-radius:4px;display:inline-block;flex:none}.lore-filter-icon[data-type=monsters]{width:15px;height:15px;border-radius:50%}.lore-filter-icon[data-type=characters]{width:17px;height:15px;border:0;border-radius:0;transform:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;margin:0}
-.lore-tile[data-type=monsters]{border-radius:50%;padding:17px 11px;justify-content:center;gap:7px;text-align:center;align-items:stretch}.lore-tile[data-type=characters]{border:0;background:none;box-shadow:none;padding:38px 41px;justify-content:center;gap:5px;text-align:center;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);align-items:stretch}.lore-tile[data-type=characters] .lore-title{max-width:145px}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-tile-top{justify-content:center;gap:5px}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-byline,.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-score{font-size:.72rem}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-tile-title{font-size:.9rem;max-width:100%;margin-inline:auto}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-vote-count{font-size:.7rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lore-hexagon-outline{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.lore-hexagon-outline polygon{fill:color-mix(in srgb,var(--lore-tone) 13%,#1a1628);stroke:var(--lore-tone);stroke-width:1.6;stroke-linejoin:round}.lore-tile[data-type=characters]>:not(svg){position:relative;z-index:1}.lore-tile.lore-awaiting .lore-hexagon-outline polygon,.lore-tile.lore-awaiting .lore-outline circle{stroke-dasharray:3 5;stroke-linecap:round;animation:lore-dashes .8s linear infinite}.lore-outline circle{fill:none;stroke:var(--lore-tone);stroke-width:1.6}.lore-tile[data-type=characters]:hover .lore-hexagon-outline polygon{fill:color-mix(in srgb,var(--lore-tone) 24%,#1a1628)}.lore-tile[data-type=characters]:focus-visible .lore-hexagon-outline polygon{stroke-width:3}.lore-tile[data-type=monsters] .lore-outline{border-radius:50%}.lore-tile[data-type=characters] .lore-tile-top{padding:0 6px}.lore-tile[data-type=characters] .lore-vote-count{max-width:108px;align-self:center}
+.lore-tile[data-type=monsters]{border-radius:50%;padding:17px 11px;justify-content:center;gap:7px;text-align:center;align-items:stretch}.lore-tile[data-type=characters]{border:0;background:none;box-shadow:none;padding:38px 41px;justify-content:center;gap:5px;text-align:center;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);align-items:stretch}.lore-tile[data-type=characters] .lore-title{max-width:145px}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-tile-top{justify-content:center;gap:5px}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-byline,.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-score{font-size:.72rem}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-tile-title{font-size:.9rem;max-width:100%;margin-inline:auto}.lore-tile:is([data-type=monsters],[data-type=characters]) .lore-vote-count{font-size:.7rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lore-hexagon-outline{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.lore-hexagon-outline polygon{fill:color-mix(in srgb,var(--lore-tone) 13%,#1a1628);stroke:var(--lore-tone);stroke-width:1.6;stroke-linejoin:round}.lore-tile[data-type=characters]>:not(svg){position:relative;z-index:1}.lore-outline circle{fill:none;stroke:var(--lore-tone);stroke-width:1.6}.lore-tile[data-type=characters]:hover .lore-hexagon-outline polygon{fill:color-mix(in srgb,var(--lore-tone) 24%,#1a1628)}.lore-tile[data-type=characters]:focus-visible .lore-hexagon-outline polygon{stroke-width:3}.lore-tile[data-type=monsters] .lore-outline{border-radius:50%}.lore-tile[data-type=characters] .lore-tile-top{padding:0 6px}.lore-tile[data-type=characters] .lore-vote-count{max-width:108px;align-self:center}
 @media(max-width:600px){.lore-type-filters{gap:.3rem}.lore-type-filter{padding:.45rem .48rem;font-size:.78rem;gap:.3rem}.lore-map-open .lore-map-canvas{height:clamp(300px,calc(100dvh - 365px),680px)}}
 .lore-spacing-option{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;padding:.4rem 0}.lore-space-toggle{min-height:44px;background:#1e1a2c;color:#cfc4e5;border-color:#514461;font-size:.875rem;flex:none}.lore-space-toggle::after{content:' · désactivé';color:var(--muted);font-size:.76rem}.lore-space-toggle.active{background:#382b51;color:#f6eeff;border-color:#b4a1ff}.lore-space-toggle.active::after{content:' · activé';color:#d8caff}.lore-spacing-option small{color:var(--muted);font-size:.78rem;line-height:1.35;flex:1;min-width:120px}
 
@@ -25,21 +25,20 @@
 
 .lore-detail-space{width:100%;margin:0 0 .65rem}
 
-/* Only the current reader's unseen ideas breathe red. Keep text, score,
-   and the animated vote-coloured outline crisp and unchanged. */
-.lore-tile.lore-unread-idea{isolation:isolate}
-.lore-tile.lore-unread-idea::after{
+/* A pending vote or an unseen edit breathes red for the affected reader.
+   Place outlines alone are dashed; score and type colours remain distinct. */
+.lore-tile:is(.lore-unread-idea,.lore-awaiting){isolation:isolate}
+.lore-tile:is(.lore-unread-idea,.lore-awaiting)::after{
   content:"";position:absolute;inset:2px;border-radius:inherit;pointer-events:none;z-index:1;
   background:radial-gradient(ellipse at 50% 45%,#ad3044 0%,#8d263c 74%,#781f36 100%);
   opacity:.12;animation:lore-vote-pulse 2.8s ease-in-out infinite;
 }
-.lore-tile.lore-unread-idea>:not(svg){position:relative;z-index:2}
+.lore-tile:is(.lore-unread-idea,.lore-awaiting)>:not(svg){position:relative;z-index:2}
 .lore-tile.lore-awaiting .lore-outline{z-index:3}
-.lore-tile.lore-unread-idea[data-type=characters]::after{clip-path:polygon(25% 1%,75% 1%,99% 50%,75% 99%,25% 99%,1% 50%)}
+.lore-tile:is(.lore-unread-idea,.lore-awaiting)[data-type=characters]::after{clip-path:polygon(25% 1%,75% 1%,99% 50%,75% 99%,25% 99%,1% 50%)}
 @keyframes lore-vote-pulse{0%,100%{opacity:.12}50%{opacity:.42}}
 @media(prefers-reduced-motion:reduce){
-  .lore-tile.lore-unread-idea::after{animation:none;opacity:.25}
-  .lore-tile.lore-awaiting .lore-hexagon-outline polygon,.lore-tile.lore-awaiting .lore-outline circle{animation:none}
+  .lore-tile:is(.lore-unread-idea,.lore-awaiting)::after{animation:none;opacity:.25}
 }
 
 /* App-level full screen also works on iPhone/iPad where native element
@@ -244,8 +243,8 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
   -webkit-mask-image:linear-gradient(to bottom,transparent 0%,transparent 24%,rgba(0,0,0,.12) 45%,rgba(0,0,0,.67) 70%,black 100%);
   mask-image:linear-gradient(to bottom,transparent 0%,transparent 24%,rgba(0,0,0,.12) 45%,rgba(0,0,0,.67) 70%,black 100%);
 }
-.lore-tile.lore-unread-idea::after{z-index:2}
-.lore-tile.lore-unread-idea .lore-tile-top,.lore-tile.lore-unread-idea .lore-tile-title,.lore-tile.lore-unread-idea .lore-vote-count{z-index:3}
+.lore-tile:is(.lore-unread-idea,.lore-awaiting)::after{z-index:2}
+.lore-tile:is(.lore-unread-idea,.lore-awaiting) .lore-tile-top,.lore-tile:is(.lore-unread-idea,.lore-awaiting) .lore-tile-title,.lore-tile:is(.lore-unread-idea,.lore-awaiting) .lore-vote-count{z-index:3}
 .lore-tile .lore-hexagon-outline,.lore-tile.lore-awaiting .lore-outline{z-index:4}
 
 /* Move the image within its fixed, faded frame, so the central subject sits
@@ -305,7 +304,7 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 #loreTree .lore-tile.lore-place:not([data-type=characters]){border-color:transparent}
 .lore-tile.lore-place .lore-outline{z-index:4}
 .lore-tile.lore-place .lore-outline rect,.lore-tile.lore-place .lore-outline circle,.lore-tile.lore-place .lore-hexagon-outline polygon{stroke-width:2.4;stroke-dasharray:3 5;stroke-linecap:round}
-.lore-tile.lore-place:not(.lore-awaiting) .lore-outline rect{animation:none}
+.lore-tile.lore-place .lore-outline rect{animation:none}
 
 /* Location spotlight: almost-black non-place tiles and their wires keep
    their coordinates and remain interactive. The existing fade applies. */
@@ -472,7 +471,7 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 #loreComments .lore-chat-thumb-only .lore-chat-message{font-size:2.15rem;line-height:1.2}
 #loreComments .lore-chat-thumb-only .lore-chat-reaction{bottom:0}
 
-.lore-tile.lore-unread-idea .lore-vote-count{color:#ffd0d8;font-weight:650}
+.lore-tile:is(.lore-unread-idea,.lore-awaiting) .lore-vote-count{color:#ffd0d8;font-weight:650}
 
 /* Touch-only devices and desktop-mode iPadOS keep the controls at the bottom. */
 html.atelier-ipad.lore-fullscreen-active,html.atelier-ipad.lore-fullscreen-active body{background:#10101b}
@@ -498,4 +497,17 @@ html.atelier-ipad.lore-fullscreen-active,html.atelier-ipad.lore-fullscreen-activ
 html.atelier-ipad #loreTree.lore-fullscreen.lore-bottom-controls .lore-map-navigation{
  padding-bottom:0;
  background:#14111e;
+}
+
+/* The old shared stylesheet used a moving dashed outline to mean pending vote.
+   In this atlas, place metadata is the only reason to draw a dashed outline.
+   Pending votes instead use the same red pulse as unread edits. */
+#loreTree .lore-tile.lore-awaiting:not(.lore-place):not([data-type=characters]){
+ border-color:var(--lore-outline-tone,var(--lore-tone));
+}
+#loreTree .lore-tile.lore-awaiting[data-tone=unrated]:not([data-type=characters],[data-type=monsters]){
+ --lore-outline-tone:#ed8793;
+}
+#loreTree .lore-tile.lore-place .lore-outline rect{
+ stroke:var(--lore-outline-tone,var(--lore-tone));
 }

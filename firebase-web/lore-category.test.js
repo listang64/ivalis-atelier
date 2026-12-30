@@ -78,14 +78,18 @@ test('parent selector sorts by distance, excluding self and descendants',()=>{
 });
 
 import {isLoreAwaitingVote} from './lore-map.js';
-test('the red pulse is gated by unread content, while pending votes keep their own state',()=>{
+test('the red pulse covers unread content and pending votes; only places are dashed',()=>{
  assert.equal(isLoreAwaitingVote({state:'active',own_rating:null,average:5}),true);
  assert.equal(isLoreAwaitingVote({state:'active',own_rating:1,average:1}),false);
  assert.equal(isLoreAwaitingVote({state:'archived',own_rating:null,average:3}),false);
  const css=readFileSync(new URL('./lore-map.css',import.meta.url),'utf8');
- assert.match(css,/\.lore-tile\.lore-unread-idea::after\s*\{/);
+ assert.match(css,/\.lore-tile:is\(\.lore-unread-idea,\.lore-awaiting\)::after\s*\{/);
  assert.match(css,/animation:lore-vote-pulse 2\.8s ease-in-out infinite/);
- assert.match(css,/prefers-reduced-motion:reduce[\s\S]*\.lore-tile\.lore-unread-idea::after\{animation:none/);
+ const js=readFileSync(new URL('./lore-map.js',import.meta.url),'utf8');
+ assert.match(js,/else if\(place\)\{const outline=svg\('svg'\)/);
+ assert.doesNotMatch(js,/else if\(awaiting\|\|place\)/);
+ assert.doesNotMatch(css,/lore-awaiting[^{}]+\{[^{}]*stroke-dasharray/);
+ assert.match(css,/prefers-reduced-motion:reduce[\s\S]*\.lore-tile:is\(\.lore-unread-idea,\.lore-awaiting\)::after\{animation:none/);
 });
 
 // Independent checks on every rendered line, including contact with a
