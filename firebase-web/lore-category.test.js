@@ -152,7 +152,7 @@ test('Lore prompt preserves the complete idea text and Ivalis visual style',asyn
  const idea={title:'Terres givrées',details:'Climat rude.\n- Hiver très long.'};
  const prompt=loreImagePrompt(idea);
  assert.ok(prompt.includes(idea.title+'\n\n'+idea.details));
- assert.ok(prompt.indexOf(ivalisVisualStyle)<prompt.indexOf('SUJET À ILLUSTRER'));assert.ok(prompt.includes("Jamais d'armure de plates médiévale"));assert.ok(prompt.includes('Aucun texte, titre, logo ou inscription.'));
+ assert.ok(prompt.indexOf(ivalisVisualStyle)<prompt.indexOf('SUJET À ILLUSTRER'));assert.match(prompt,/jamais d[’']armure de plates médiévale/i);assert.ok(prompt.includes('Aucun texte, titre, logo ou inscription.'));
 });
 
 test('independent groups have a visible clearance without stretching their own links',()=>{
@@ -378,4 +378,19 @@ test('the yellow attention filter is personal: unread comment OR pending vote',a
  assert.equal(needsLoreAttention({state:'active',own_rating:4,unread_comment:true}),true);
  assert.equal(needsLoreAttention({state:'active',own_rating:5,unread_comment:false}),false);
  assert.equal(needsLoreAttention({state:'archived',own_rating:null,unread_comment:false}),false);
+});
+
+test('the approved game style and anatomy text are byte-faithful to the 28 December export',async()=>{
+ const {ivalisVisualStyle,loreRaces,loreRaceAnatomy,loreImagePrompt}=await import('./lore-prompt.js');
+ const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)>>>0;return h.toString(16)};
+ assert.equal(ivalisVisualStyle.length,1014);assert.equal(hash(ivalisVisualStyle),'284b1d71');
+ const expected={Humain:[0,'811c9dc5'],Ophior:[3395,'5dccc1f0'],'Éthéré':[3976,'b8eb0d3c'],Gob:[2708,'365b6f73'],Vargen:[3139,'aee4ff15'],Ankylar:[1442,'95df62b5'],Ondari:[2008,'d0035535']};
+ for(const race of loreRaces){const anatomy=loreRaceAnatomy(race);assert.deepEqual([anatomy.length,hash(anatomy)],expected[race.name]);const prompt=loreImagePrompt({category:'characters',title:'Test',details:''},{race});assert.ok(prompt.includes(ivalisVisualStyle));if(anatomy)assert.ok(prompt.includes(anatomy));else assert.doesNotMatch(prompt,/ANATOMIE OBLIGATOIRE/);}
+});
+test('new exact game style replaces stale cached defaults while preserving model and quality',async()=>{
+ const {localImageProfile,saveLocalImageProfile}=await import('./openai-image.js');const {ivalisVisualStyle}=await import('./lore-prompt.js');
+ const m=new Map(),storage={getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v)},doc={getElementById:()=>({textContent:'Nico'})};
+ m.set('ivalis-atelier:openai-image:nico:profile',JSON.stringify({style:'Old style',settings:{character:{model:'gpt-image-2.5-sunburst',quality:'medium'}}}));
+ const canonical=localImageProfile(doc,storage);assert.equal(canonical.style,ivalisVisualStyle);assert.equal(canonical.settings.character.quality,'medium');assert.equal(canonical.settings.character.model,'gpt-image-2.5-sunburst');
+ canonical.style='Explicit override';saveLocalImageProfile(canonical,doc,storage);assert.equal(localImageProfile(doc,storage).style,'Explicit override');
 });

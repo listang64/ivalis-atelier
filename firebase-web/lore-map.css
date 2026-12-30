@@ -448,3 +448,6 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
  #loreTree.lore-fullscreen .lore-map-navigation .lore-world-filters{flex-wrap:wrap}
  #loreTree.lore-fullscreen .lore-world-filters .lore-search-chip{max-width:100%}
 }
+
+/* No pending vote or comment: the bulb is grey and the now-empty filter clears automatically. */
+.lore-compact-filters .lore-attention-filter.lore-attention-empty{color:#8e8a9b;border-color:#494653;background:#1a1924;box-shadow:none;opacity:.68}

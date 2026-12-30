@@ -1,4 +1,4 @@
-import {ivalisVisualStyle} from './lore-prompt.js';
+import {ivalisVisualStyle,ivalisStyleRevision} from './lore-prompt.js';
 // Local browser preference: never persisted to Firebase or sent through the Atelier Worker.
 export const imageModel='gpt-image-2.5-flare';
 export const imageQuality='low';
@@ -11,11 +11,16 @@ const imageKinds=['place','character','creature','other'];
 const safeChoice=(value,choices,fallback)=>Object.hasOwn(choices,value)?value:fallback;
 function normalizeProfile(raw={}){
  raw=raw&&typeof raw==='object'?raw:{};
- return {style:typeof raw.style==='string'&&raw.style.trim()&&raw.style.length<=12000?raw.style.trim():ivalisVisualStyle,
+ return {styleRevision:ivalisStyleRevision,style:typeof raw.style==='string'&&raw.style.trim()&&raw.style.length<=12000?raw.style:ivalisVisualStyle,
   settings:Object.fromEntries(imageKinds.map(k=>[k,{model:safeChoice(raw.settings?.[k]?.model,imageModels,imageModel),quality:safeChoice(raw.settings?.[k]?.quality,imageQualities,imageQuality)}]))};
 }
 export function localImageProfile(doc=document,storage=localStorage){
- try{const id=storageKey(doc);return normalizeProfile(id?JSON.parse(storage.getItem(id+':profile')||'{}'):{});}catch{return normalizeProfile();}
+ try{
+  const id=storageKey(doc),stored=id?JSON.parse(storage.getItem(id+':profile')||'{}'):{};
+  // This precise game export supersedes the older default style; keep the
+  // separately chosen model and quality. Future custom styles stay local.
+  return normalizeProfile({settings:stored?.settings,...(stored?.styleRevision===ivalisStyleRevision?{style:stored.style}:{})});
+ }catch{return normalizeProfile();}
 }
 export function saveLocalImageProfile(profile,doc=document,storage=localStorage){
  const id=storageKey(doc);if(!id)throw Error('Connecte-toi à l’Atelier.');
