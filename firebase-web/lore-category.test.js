@@ -247,3 +247,37 @@ test('lore text search matches title or full details, ignoring case and accents'
  assert.equal(matchesLoreSearch(idea,'[.*]'),false);
  assert.equal(matchesLoreSearch(idea,'   '),true);
 });
+
+test('image prompts use edited text, correct race and mandatory empty-place constraint without editing idea',async()=>{
+ const {loreImagePrompt,loreRaces,loreIdeaPromptText,ivalisVisualStyle}=await import('./lore-prompt.js');
+ assert.deepEqual(loreRaces.map(r=>r.name),['Humain','Ondari','Vargen','Ankylar','Ophior','Gob','Éthéré']);
+ const idea={category:'characters',title:'Le trappeur',details:'Pelage blanc\nNotes inutiles',is_place:false};
+ const copy=structuredClone(idea),race=loreRaces.find(r=>r.name==='Vargen');
+ assert.equal(loreIdeaPromptText(idea),'Le trappeur\n\nPelage blanc\nNotes inutiles');
+ const prompt=loreImagePrompt(idea,{ideaText:'Vieux trappeur, pelage blanc',race});
+ assert.match(prompt,/RACE DU PERSONNAGE : Vargen/);
+ assert.ok(prompt.includes(race.appearance));assert.ok(!prompt.includes('Notes inutiles'));assert.ok(!prompt.includes('CONTRAINTE IMPÉRATIVE'));
+ assert.deepEqual(idea,copy);assert.ok(prompt.endsWith(ivalisVisualStyle));
+ const place=loreImagePrompt({...idea,category:'world',is_place:true},{ideaText:'Ville et commerces',race});
+ assert.match(place,/Aucun personnage ni personne/);assert.doesNotMatch(place,/RACE DU PERSONNAGE/);
+ const creature=loreImagePrompt({...idea,category:'monsters'},{ideaText:'Un loup',race});
+ assert.doesNotMatch(creature,/RACE DU PERSONNAGE|CONTRAINTE IMPÉRATIVE/);
+});
+test('image generation uses only the requested OpenAI model, low quality, and local key storage by account',async()=>{
+ const {imageModel,imageQuality,localImageKey,saveLocalImageKey,generateLoreImage,imageSize}=await import('./openai-image.js');
+ const stored=new Map(),storage={getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v),removeItem:k=>stored.delete(k)},doc=role=>({getElementById:()=>({textContent:role})});
+ saveLocalImageKey('fake-test-key',doc('Nico'),storage);
+ assert.equal(localImageKey(doc('Nico'),storage),'fake-test-key');assert.equal(localImageKey(doc('Ben'),storage),'');
+ saveLocalImageKey('',doc('Nico'),storage);assert.equal(localImageKey(doc('Nico'),storage),'');
+ assert.equal(imageSize({is_place:true,category:'characters'}),'1536x1024');assert.equal(imageSize({category:'characters'}),'1024x1536');
+ let calls=0;
+ const result=await generateLoreImage({key:'fake-test-key',prompt:'Test simple',size:'1024x1024'},async (url,options)=>{
+  calls++;assert.equal(url,'https://api.openai.com/v1/images/generations');assert.equal(options.headers.Authorization,'Bearer fake-test-key');assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');
+  assert.deepEqual(JSON.parse(options.body),{model:'gpt-image-2.5-flare',quality:'low',size:'1024x1024',n:1,output_format:'png',prompt:'Test simple'});
+  return Response.json({data:[{b64_json:'iVBORw0KGgo='}]});
+ });
+ assert.equal(calls,1);assert.equal(result.type,'image/png');
+ await assert.rejects(generateLoreImage({key:'',prompt:'x'},()=>assert.fail('no network')),/clé OpenAI/);
+ await assert.rejects(generateLoreImage({key:'fake',prompt:'x'},async()=>new Response('do not show fake', {status:401})),/Clé OpenAI invalide/);
+ assert.equal(imageModel,'gpt-image-2.5-flare');assert.equal(imageQuality,'low');
+});

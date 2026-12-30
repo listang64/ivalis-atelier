@@ -314,3 +314,27 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 @media(max-width:600px){
  #loreTree.lore-fullscreen .lore-world-filters .lore-search-chip{max-width:calc(100% - 225px)}
 }
+
+/* Composer: a readable, temporary draft, sized for touch devices. */
+#lorePromptDialog{width:min(94vw,640px);max-height:calc(100dvh - 24px);padding:16px;overflow:auto}
+#lorePromptDialog header{margin-bottom:10px;gap:12px}
+#lorePromptDialog h2{font-size:1.2rem}
+.lore-prompt-body{display:grid;gap:10px}
+.lore-prompt-body p{margin:0;line-height:1.45}
+.lore-prompt-races{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.lore-prompt-races button,.lore-prompt-buttons button,.lore-prompt-back{min-height:44px}
+.lore-prompt-races button.active{border-color:var(--accent);background:#29233e}
+#lorePromptText{min-height:150px;max-height:45dvh;resize:vertical;line-height:1.48;background:#10111b;font-size:16px;white-space:pre-wrap}
+.lore-prompt-race-description{border:1px solid #49425e;border-radius:12px;padding:9px}
+.lore-prompt-race-description summary{cursor:pointer;color:#d5c9ff;font-size:.88rem}
+.lore-prompt-race-description label{margin-top:8px}
+.lore-prompt-race-description textarea{font-size:16px;resize:vertical}
+.lore-prompt-place{color:#c7b5ff;font-size:.83rem}
+.lore-prompt-status{color:#e5ccff;font-size:.9rem}.lore-prompt-status:empty{display:none}
+.lore-prompt-buttons{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.lore-prompt-buttons .lore-prompt-back{margin-right:auto}
+.lore-generated-preview{width:100%;max-height:55dvh;object-fit:contain;display:block;border-radius:10px;background:#10111b}
+#atelierOpenAIKeyDialog{width:min(94vw,490px)}
+#atelierOpenAIKeyDialog input{font-size:16px}
+#atelierOpenAIKeyDialog p{color:var(--muted);font-size:.87rem;line-height:1.5}
+@media(max-width:480px){#lorePromptDialog{padding:12px}.lore-prompt-buttons button{flex:1 1 44%;font-size:.88rem}.lore-prompt-buttons .lore-prompt-back{flex:1 1 100%;margin-right:0}#lorePromptText{min-height:120px;max-height:43dvh}}
