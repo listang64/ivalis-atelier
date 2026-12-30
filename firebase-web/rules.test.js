@@ -158,3 +158,21 @@ test('two authenticated members receive the latest review in a single open idea'
  assert.equal(ours.own_rating,null);r=await call(a,path,'PATCH',{action:'vote',rating:3,vote_round:1});assert.equal(r.status,200,await r.clone().text());
  assert.equal((await (await call(a,path)).json()).idea.review,null);
 });
+
+test('idea read receipts belong to the viewer and acknowledge only the displayed content round',async()=>{
+ const p=await call(c,'/api/lore','POST',{category:'world',title:'Unread',details:'Ancienne idée.',rating:4}),id=(await p.json()).id,path='/api/lore/'+id;
+ const ref=doc(n,'lore_idea_reads',id+'_nico'),receipt={idea_id:id,viewer_role:'nico',round:0};
+ assert.equal((await (await call(a,path)).json()).idea.unread_idea,true);
+ await assertFails(setDoc(doc(b,'lore_idea_reads',id+'_nico'),receipt));await assertFails(setDoc(doc(x,'lore_idea_reads',id+'_nico'),receipt));
+ let r=await call(a,path,'PATCH',{action:'idea_seen',vote_round:0});assert.equal(r.status,200,await r.clone().text());
+ await assertFails(getDoc(doc(b,'lore_idea_reads',id+'_nico')));await assertFails(getDoc(doc(x,'lore_idea_reads',id+'_nico')));
+ assert.equal((await getDoc(ref)).data().round,0);
+ r=await call(c,path,'PUT',{title:'Unread',details:'Nouvelle idée de Ben.',rev:1});assert.equal(r.status,200,await r.clone().text());
+ const row=(await getDoc(doc(n,'lore_ideas',id))).data();assert.equal(row.review_changes.actor,'ben');
+ assert.equal((await (await call(a,path)).json()).idea.unread_idea,true);
+ await assertFails(setDoc(ref,{...receipt,round:2}));
+ await assertFails(setDoc(doc(n,'lore_ideas',id),{...row,title:'Forgery',edit_rev:3,vote_round:2,review_changes:{...row.review_changes,round:2,actor:'ben'}}));
+ r=await call(a,path,'PATCH',{action:'idea_seen',vote_round:1});assert.equal(r.status,200,await r.clone().text());
+ assert.equal((await (await call(a,path)).json()).idea.unread_idea,false);
+ assert.ok((await (await call(a,path)).json()).idea.review);
+});

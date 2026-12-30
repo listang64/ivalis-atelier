@@ -78,14 +78,14 @@ test('parent selector sorts by distance, excluding self and descendants',()=>{
 });
 
 import {isLoreAwaitingVote} from './lore-map.js';
-test('the red pulse is gated by this viewer’s active pending vote, not the average',()=>{
+test('the red pulse is gated by unread content, while pending votes keep their own state',()=>{
  assert.equal(isLoreAwaitingVote({state:'active',own_rating:null,average:5}),true);
  assert.equal(isLoreAwaitingVote({state:'active',own_rating:1,average:1}),false);
  assert.equal(isLoreAwaitingVote({state:'archived',own_rating:null,average:3}),false);
  const css=readFileSync(new URL('./lore-map.css',import.meta.url),'utf8');
- assert.match(css,/\.lore-tile\.lore-awaiting::after\s*\{/);
+ assert.match(css,/\.lore-tile\.lore-unread-idea::after\s*\{/);
  assert.match(css,/animation:lore-vote-pulse 2\.8s ease-in-out infinite/);
- assert.match(css,/prefers-reduced-motion:reduce[\s\S]*\.lore-tile\.lore-awaiting::after\{animation:none/);
+ assert.match(css,/prefers-reduced-motion:reduce[\s\S]*\.lore-tile\.lore-unread-idea::after\{animation:none/);
 });
 
 // Independent checks on every rendered line, including contact with a
@@ -443,4 +443,14 @@ test('capitalize only the first letter of an edited lore bullet',async()=>{
  assert.equal(capitalizeLoreBullet(''),'');
  assert.equal(capitalizeLoreBullet('un nom avec iVALIS'),'Un nom avec iVALIS');
  assert.equal(serializeLoreRows([{kind:'bullet',text:'ancienne ligne'}]),'\u2063• ancienne ligne');
+});
+
+test('legacy unread inference preserves existing personal masks and does not alert the editor',async()=>{
+ const {unreadLoreIdea}=await import('./lore-review.js');
+ const idea={state:'active',author:'Ben',title:'X',details:'Test',vote_round:1,review_changes:{round:1,nico:{title:'0',details:'1111',removed:false},ben:{title:'0',details:'0000',removed:false}}};
+ assert.equal(unreadLoreIdea(idea,'nico',null,0),true);
+ assert.equal(unreadLoreIdea(idea,'nico',null,1),false);
+ assert.equal(unreadLoreIdea(idea,'nico',4,0),false);
+ assert.equal(unreadLoreIdea({...idea,review_changes:{...idea.review_changes,actor:'nico'}},'nico',null,0),false);
+ const {needsLoreAttention}=await import('./lore-map.js');assert.equal(needsLoreAttention({own_rating:4,unread_idea:true}),true);
 });

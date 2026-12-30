@@ -33,7 +33,7 @@ function changes(before,after,masks,actor){
 export function nextLoreReview(old,next,votes,actor){
  const priorRound=old.vote_round??0,prior=old.review_changes?.round===priorRound?old.review_changes:null;
  const priorFor=r=>votes[r]&&(votes[r].vote_round??0)===priorRound?null:prior?.[r];
- const result={round:priorRound+1,...Object.fromEntries(roles.map(r=>[r,{removed:priorFor(r)?.removed===true}]))};
+ const result={round:priorRound+1,actor,...Object.fromEntries(roles.map(r=>[r,{removed:priorFor(r)?.removed===true}]))};
  for(const f of fields){
   const before=old[f]??'',after=next[f]??'';
   const masks=Object.fromEntries(roles.map(r=>[r,validMask(priorFor(r)?.[f],before)]));
@@ -51,6 +51,17 @@ export function pendingLoreReview(idea,role,ownRating){
  const changes=idea.review_changes?.[role];if(!changes)return null;
  const review={title:validMask(changes.title,idea.title),details:validMask(changes.details,idea.details),removed:changes.removed===true};
  return review.removed||review.title.includes('1')||review.details.includes('1')?review:null;
+}
+// Opening a fiche and voting are distinct. A receipt acknowledges only the
+// exact textual revision that was displayed. Legacy records can still use
+// their personal masks without treating every historical idea as new.
+export function unreadLoreIdea(idea,role,ownRating,seenRound){
+ const round=idea.vote_round??0;
+ if(idea.state!=='active'||ownRating!==null||(seenRound??-1)>=round)return false;
+ const change=idea.review_changes?.round===round?idea.review_changes:null;
+ if(change?.actor==='nico'||change?.actor==='ben')return change.actor!==role;
+ if(round===0)return idea.author!==(role==='nico'?'Nico':'Ben');
+ return !!pendingLoreReview(idea,role,ownRating);
 }
 // Never interpret user text as HTML; rendering uses these plain-text runs.
 export function reviewRuns(text,mask){

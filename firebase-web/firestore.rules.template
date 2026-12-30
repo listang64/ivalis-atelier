@@ -65,7 +65,8 @@ service cloud.firestore {
         text(p.details,4000) && p.details.matches('[01]*') && p.removed is bool;
     }
     function validLoreReview(d) {
-      return d.review_changes is map && d.review_changes.keys().hasOnly(['round','nico','ben']) &&
+      return d.review_changes is map && d.review_changes.keys().hasOnly(['round','nico','ben','actor']) &&
+        (!('actor' in d.review_changes) || d.review_changes.actor == role()) &&
         d.review_changes.round == loreRound(d) && validReviewPart(d.review_changes.nico) && validReviewPart(d.review_changes.ben);
     }
     function validImageChange(d,old) {
@@ -184,6 +185,20 @@ service cloud.firestore {
       allow create: if member() && validChatReaction(request.resource.data,id);
       allow update: if member() && validChatReaction(request.resource.data,id) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['liked']);
+    }
+    function validIdeaRead(d,id) {
+      return d.keys().hasOnly(['idea_id','viewer_role','round']) && loreId(d.idea_id) &&
+        d.viewer_role == role() && id == d.idea_id + '_' + role() &&
+        d.round is int && d.round >= 0 && loreIdea(d.idea_id).state != 'deleted' &&
+        d.round == loreRound(loreIdea(d.idea_id));
+    }
+    match /lore_idea_reads/{id} {
+      allow get: if member() && id.matches('[0-9a-f-]{36}_' + role());
+      allow list: if member() && resource.data.viewer_role == role();
+      allow create: if member() && validIdeaRead(request.resource.data,id);
+      allow update: if member() && validIdeaRead(request.resource.data,id) &&
+        request.resource.data.round > resource.data.round &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['round']);
     }
     function loreId(id) { return id is string && id.matches('[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}'); }
     function loreMapCategory(c) { return c in ['world','monsters','characters'] ? 'world' : c; }

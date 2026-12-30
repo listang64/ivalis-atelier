@@ -196,3 +196,27 @@ test('open lore fiche fetches current peer changes and real vote round, not only
  assert.equal((await get(n,path)).idea.review,null);
  assert.equal((await get(n,path)).idea.comments.nico.rating,3);
 });
+
+test('unread idea is personal, exact round, cleared by opening not by a global refresh',async()=>{
+ const p=await call(b,'/api/lore','POST',{category:'world',title:'Unseen',details:'Ancienne idée.',rating:4}),id=(await p.json()).id,path='/api/lore/'+id;
+ const read=async who=>(await get(who,'/api/lore')).ideas.find(i=>i.id===id);
+ const seen=(who,vote_round)=>call(who,path,'PATCH',{action:'idea_seen',vote_round});
+ assert.equal((await read(n)).unread_idea,true);assert.equal((await read(b)).unread_idea,false);
+ assert.equal((await get(n,path)).idea.unread_idea,true);assert.equal((await read(n)).unread_idea,true);
+ assert.equal((await seen(n,0)).status,200);assert.equal((await read(n)).unread_idea,false);assert.equal((await read(n)).own_rating,null);
+ await call(n,path,'PATCH',{action:'vote',rating:5});
+ await call(b,path,'PUT',{title:'Unseen',details:'Ancienne idée. Nouvelle idée.',rev:1});
+ assert.equal((await read(n)).unread_idea,true);assert.equal((await read(b)).unread_idea,false);assert.ok((await read(n)).review);
+ assert.equal((await seen(n,0)).status,409);assert.equal((await read(n)).unread_idea,true);
+ assert.equal((await seen(n,1)).status,200);assert.equal((await read(n)).unread_idea,false);assert.ok((await read(n)).review);
+ // Another revision after opening must be unseen again.
+ await call(b,path,'PUT',{title:'Unseen',details:'Ancienne idée. Nouvelle idée. Autre ajout.',rev:2});
+ assert.equal((await read(n)).unread_idea,true);
+ // A normal vote by Ben does not create an additional unread event.
+ await call(b,path,'PATCH',{action:'vote',rating:5,vote_round:2});assert.equal((await read(n)).unread_idea,true);
+ await seen(n,2);await call(b,path,'PATCH',{action:'vote',rating:3,vote_round:2});assert.equal((await read(n)).unread_idea,false);
+ // Author identity is the actual latest editor rather than the original proposer.
+ await call(n,path,'PUT',{title:'Unseen',details:'Modification Nico.',rev:3});
+ assert.equal((await read(n)).unread_idea,false);assert.equal((await read(b)).unread_idea,true);
+ const muse=createAPI(store,{role:'nico',uid:'muse',includeComments:false,release:async()=>''});assert.equal((await seen(muse,3)).status,404);assert.equal((await read(muse)).unread_idea,undefined);
+});

@@ -1,5 +1,5 @@
 import {createAPI} from './api.js';
-import {store,auth,connectGoogle,logout,observe,resolveRole} from './store.js';
+import {store,auth,connectGoogle,logout,observe,resolveRole,watchLoreChanges} from './store.js';
 import {renderPatchNotes} from '../patch-notes.mjs';
 import {installMuseUI} from './muse-ui.js';
 export function start(loadModules){
@@ -26,6 +26,13 @@ export function start(loadModules){
    };
    window.addEventListener('hashchange',()=>void loadPatches());void loadPatches();
    await loadModules();if(auth.currentUser?.uid!==user.uid)return;launched=true;
+   let stopLoreWatch=null;
+   const updateLoreWatch=()=>{const should=auth.currentUser?.uid===user.uid&&location.hash==='#lore'&&!document.hidden;
+    if(should&&!stopLoreWatch)stopLoreWatch=watchLoreChanges(role,()=>window.dispatchEvent(new Event('ivalis-lore-changed')));
+    else if(!should&&stopLoreWatch){stopLoreWatch();stopLoreWatch=null;}
+   };
+   window.addEventListener('hashchange',updateLoreWatch);document.addEventListener('visibilitychange',updateLoreWatch);
+   window.addEventListener('pagehide',()=>{stopLoreWatch?.();stopLoreWatch=null;});updateLoreWatch();
    // The AI connector configuration is independent of opening the board.
    void (async()=>{try{const m=await nativeFetch(new URL('mcp-endpoint.json',base),{cache:'no-store'});if(m.ok&&auth.currentUser?.uid===user.uid)installMuseUI(role,(await m.json()).endpoint);}catch{}})();
   }catch(e){status.textContent=e.message||'Impossible de vérifier l’accès. Réessaie.';gate.hidden=false;root.hidden=true;ask.hidden=false;sign.hidden=true;}
