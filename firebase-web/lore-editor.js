@@ -4,7 +4,7 @@
 export const loreFormatMarker='\u2063';
 export const isStructuredLore=value=>typeof value==='string'&&value.startsWith(loreFormatMarker);
 export const lorePlainText=value=>isStructuredLore(value)?value.slice(loreFormatMarker.length):String(value??'');
-const prefix=/^\s*[-–—•·]\s+/u;
+const prefix=/^\s*[-–—•·](?:\s+|$)/u;
 export function loreRows(value,{paste=false}={}){
  const structured=isStructuredLore(value),text=lorePlainText(value);
  let start=structured?loreFormatMarker.length:0;
@@ -35,9 +35,12 @@ export function createLoreEditor({form,field,dialog}){
  const index=id=>rows.findIndex(x=>x.id===id);
  function pad(){
   if(!rows.length)rows.push(row());
-  // A true editable bullet is always available on both sides of any heading.
-  for(let i=0;i<rows.length;i++){if(rows[i].kind==='heading'&&(i===0||rows[i-1].kind==='heading'))rows.splice(i++,0,row());}
+  // A heading's visual blank line is independent of the stored bullet rows.
+  // The blank area can be clicked to insert text before the heading.
   if(rows.at(-1)?.kind==='heading')rows.push(row());
+ }
+ function removeEmptyBeforeHeadings(){
+  rows=rows.filter((r,i)=>!(r.kind==='bullet'&&!r.text.trim()&&rows.slice(i+1).find(x=>x.kind==='heading'||x.text.trim())?.kind==='heading'));
  }
  function fit(t){t.style.height='auto';t.style.height=Math.max(26,t.scrollHeight)+'px';}
  function sync(){
@@ -55,7 +58,11 @@ export function createLoreEditor({form,field,dialog}){
  function render(id=null,pos=0){
   pad();const items=rows.map((r,i)=>{
    const wrap=el('div','lore-editor-row '+(r.kind==='heading'?'lore-editor-heading-row':'lore-editor-bullet-row'));
-   if(r.kind==='heading'){const b=button(r.text,()=>openHeading(r.id),'lore-text-heading');b.title='Modifier ou supprimer cet en-tête';b.dataset.heading=r.id;wrap.append(b);return wrap;}
+   if(r.kind==='heading'){
+    const spacer=button('',()=>{const before=row();rows.splice(index(r.id),0,before);render(before.id,0);},'lore-heading-spacer');
+    spacer.setAttribute('aria-label','Écrire au-dessus de '+r.text);spacer.title='Écrire au-dessus de cet en-tête';
+    const b=button(r.text,()=>openHeading(r.id),'lore-text-heading');b.title='Modifier ou supprimer cet en-tête';b.dataset.heading=r.id;wrap.append(spacer,b);return wrap;
+   }
    const dot=el('span','lore-editor-dot','•');dot.setAttribute('aria-hidden','true');
    const t=el('textarea','lore-editor-line');t.rows=1;t.dataset.row=r.id;t.value=r.text;t.setAttribute('aria-label','Ligne de texte '+(i+1));t.enterKeyHint='enter';t.autocapitalize='sentences';
    t.addEventListener('focus',()=>{lastId=r.id;fit(t);});
@@ -64,12 +71,26 @@ export function createLoreEditor({form,field,dialog}){
     else{r.text=t.value;fit(t);sync();}
    });
    const split=()=>{const at=index(r.id),start=t.selectionStart,end=t.selectionEnd;const next=row('bullet',t.value.slice(end));r.text=t.value.slice(0,start);rows.splice(at+1,0,next);render(next.id,0);};
-   t.addEventListener('beforeinput',e=>{if(!e.isComposing&&e.cancelable&&['insertLineBreak','insertParagraph'].includes(e.inputType)){e.preventDefault();split();}});
+   const backward=()=>{
+    if(t.selectionStart!==0||t.selectionEnd!==0)return false;
+    const at=index(r.id),prev=rows[at-1];
+    if(prev?.kind==='bullet'){const pos=prev.text.length;prev.text+=r.text;rows.splice(at,1);render(prev.id,pos);return true;}
+    if(!r.text.trim()&&rows.length>1){
+     rows.splice(at,1);pad();const next=rows.slice(at).find(x=>x.kind==='bullet')??rows.slice(0,at).reverse().find(x=>x.kind==='bullet');
+     render(next?.id??null,next&&rows.indexOf(next)<at?next.text.length:0);return true;
+    }
+    return false;
+   };
+   t.addEventListener('beforeinput',e=>{
+    if(e.isComposing||!e.cancelable)return;
+    if(['insertLineBreak','insertParagraph'].includes(e.inputType)){e.preventDefault();split();}
+    else if(e.inputType==='deleteContentBackward'&&backward())e.preventDefault();
+   });
    t.addEventListener('keydown',e=>{
     if(e.isComposing)return;
     const at=index(r.id),start=t.selectionStart,end=t.selectionEnd;
     if(e.key==='Enter'){e.preventDefault();split();return;}
-    if(e.key==='Backspace'&&start===0&&end===0&&at>0){const prev=rows[at-1];if(prev.kind==='bullet'){e.preventDefault();const pos=prev.text.length;prev.text+=r.text;rows.splice(at,1);render(prev.id,pos);}else if(!r.text&&rows[at+1]?.kind==='bullet'){e.preventDefault();rows.splice(at,1);render(rows[at].id,0);}return;}
+    if(e.key==='Backspace'&&backward()){e.preventDefault();return;}
     if(e.key==='Delete'&&start===r.text.length&&end===start&&rows[at+1]?.kind==='bullet'){e.preventDefault();r.text+=rows[at+1].text;rows.splice(at+1,1);render(r.id,start);return;}
     if(e.key==='ArrowUp'&&start===0&&end===0&&rows[at-1]?.kind==='bullet'){e.preventDefault();focus(rows[at-1].id,rows[at-1].text.length);}
     if(e.key==='ArrowDown'&&start===r.text.length&&end===start&&rows[at+1]?.kind==='bullet'){e.preventDefault();focus(rows[at+1].id,0);}
@@ -102,11 +123,11 @@ export function createLoreEditor({form,field,dialog}){
   e.preventDefault();const text=headingInput.value.trim();if(!text){headingInput.value='';headingInput.reportValidity();return;}
   if(editTarget!==null){const r=rows[index(editTarget)];if(r)r.text=text;headingDialog.close();render();return;}
   const at=index(insertTarget),r=rows[at],heading=row('heading',text),next=row('bullet',r?.text.slice(insertPos)??'');
-  if(r){r.text=r.text.slice(0,insertPos);rows.splice(at+1,0,heading,next);}else rows.push(heading,next);
+  if(r){r.text=r.text.slice(0,insertPos);if(r.text.trim())rows.splice(at+1,0,heading,next);else rows.splice(at,1,heading,next);}else rows.push(heading,next);
   headingDialog.close();render(next.id,0);
  };
  dialog.addEventListener('close',()=>{if(headingDialog.open)headingDialog.close();});
- return {reset(value='',fresh=false){initial=String(value??'');rows=loreRows(initial).map(x=>row(x.kind,x.text));pad();initialCanonical=serializeLoreRows(rows);lastId=rows.find(x=>x.kind==='bullet')?.id??null;render();if(fresh)field.value=initialCanonical;},
+ return {reset(value='',fresh=false){initial=String(value??'');rows=loreRows(initial).map(x=>row(x.kind,x.text));removeEmptyBeforeHeadings();pad();initialCanonical=serializeLoreRows(rows);lastId=rows.find(x=>x.kind==='bullet')?.id??null;render();if(fresh)field.value=initialCanonical;},
   resize(){for(const t of list.querySelectorAll('textarea'))fit(t);},
   value(){sync();return field.value;},valid(){return field.value.length<=4000;}};
 }

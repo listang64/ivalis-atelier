@@ -323,3 +323,12 @@ test('structured Lore keeps heading/bullet order and exact review offsets; legac
  const {loreIdeaPromptText}=await import('./lore-prompt.js');assert.equal(loreIdeaPromptText({title:'Ville',details:stored}),'Ville\n\n'+lorePlainText(stored));
  assert.equal(serializeLoreRows([{kind:'bullet',text:' '},{kind:'bullet',text:''}]),'');
 });
+
+test('empty legacy bullet markers are editable empty rows without rewriting unedited text',async()=>{
+ const {loreRows,serializeLoreRows,loreFormatMarker}=await import('./lore-editor.js');
+ const legacy='-\n• \n ·\n- Ancien texte';
+ assert.deepEqual(loreRows(legacy).map(r=>r.text),['','','','Ancien texte']);
+ const structured=loreFormatMarker+'• \n## Groupe\n• Texte';
+ assert.deepEqual(loreRows(structured).map(r=>r.text),['','Groupe','Texte']);
+ assert.equal(serializeLoreRows(loreRows(structured)),loreFormatMarker+'## Groupe\n• Texte');
+});
