@@ -137,13 +137,13 @@ function mountLore(){
  const reader=el('dialog',null,'lore-text-reader'),readerHeader=el('header',null,'lore-reader-header'),readerHeading=el('div',null,'lore-reader-heading'),readerBody=el('div',null,'lore-reader-scroll'),readerBack=button('←',()=>reader.close(),'lore-reader-back');
  reader.id='loreTextReader';reader.setAttribute('aria-labelledby','loreReaderTitle');readerBack.autofocus=true;readerBack.setAttribute('aria-label','Revenir à l’idée');readerBack.title='Revenir à l’idée';readerBody.tabIndex=0;readerBody.setAttribute('aria-label','Texte intégral de l’idée');readerHeader.append(readerBack,readerHeading);reader.append(readerHeader,readerBody);document.body.append(reader);
  let readerTrigger=null,readerImageURL=null,readerSequence=0;
- const reviewNote=i=>i.review?.removed?'Modifications à relire · du texte a aussi été retiré.':'Passages modifiés en rouge clair jusqu’à ta prochaine note.';
+ const reviewNote=()=> 'Du texte a été retiré.';
  function showTextReader(i,trigger){
   if(reader.open||!detail.open)return;
   if(readerImageURL)URL.revokeObjectURL(readerImageURL);readerImageURL=null;readerTrigger=trigger;
   const title=reviewedText('h2',i.title,i.review?.title);title.id='loreReaderTitle';readerHeading.replaceChildren(el('p','LECTURE / LORE','eyebrow'),title);
   reader.dataset.type=i.category;
-  const content=el('article',null,'lore-reader-paper');if(i.review)content.append(el('p',reviewNote(i),'lore-review-note'));
+  const content=el('article',null,'lore-reader-paper');if(i.review?.removed)content.append(el('p',reviewNote(),'lore-review-note'));
   content.append(displayLoreText(i));
   const seq=++readerSequence;readerBody.replaceChildren(content);reader.showModal();readerBody.scrollTop=0;
   if(i.image_asset){const photo=el('img',null,'lore-reader-image'),loading=el('p','Chargement de l’image…','lore-byline');photo.alt='Illustration de '+i.title;photo.hidden=true;content.append(loading,photo);void(async()=>{try{const blob=await (await imageRequest(i.id)).blob();if(seq!==readerSequence||!reader.open)return;readerImageURL=URL.createObjectURL(blob);photo.src=readerImageURL;photo.hidden=false;loading.remove();}catch(e){if(seq===readerSequence&&reader.open)loading.textContent='Image indisponible.';}})();}
@@ -716,7 +716,7 @@ function mountLore(){
   $('loreDetailKicker').textContent='LORE / '+sectionLabel(i.category)+(i.is_place?' · Lieu':'');$('loreDetailAuthor').textContent='Proposée par '+i.author;
   edit.hidden=!active;edit.onclick=()=>{if(!sending){detail.close();openForm(null,i);}};settings.onclick=()=>openSettings(i);
   const title=reviewedText('h2',i.title,i.review?.title);title.id='loreDetailTitle';const heading=el('div',null,'lore-detail-heading');heading.append(title,score(i));
-  const content=[heading],photo=illustration(i);if(photo)content.push(photo);if(i.review)content.push(el('p',reviewNote(i),'lore-review-note'));content.push(ideaTextBox(i));body.replaceChildren(...content);
+  const content=[heading],photo=illustration(i);if(photo)content.push(photo);if(i.review?.removed)content.push(el('p',reviewNote(),'lore-review-note'));content.push(ideaTextBox(i));body.replaceChildren(...content);
   // Voting and the everyday actions live OUTSIDE the idea card, in a fixed footer.
   footer.dataset.tone=tone(i);const vote=$('loreDetailVote'),actions=$('loreDetailActions'),voteHead=el('div',null,'lore-vote-heading lore-individual-votes');
   for(const entry of loreIndividualVotes(i)){const note=el('span',null,'lore-individual-note');note.dataset.role=entry.role;note.append(el('span',entry.label),el('strong',entry.rating===null?'— / 5':entry.rating+' / 5'));voteHead.append(note);}
