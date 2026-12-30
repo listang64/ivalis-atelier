@@ -281,3 +281,32 @@ test('image generation uses only the requested OpenAI model, low quality, and lo
  await assert.rejects(generateLoreImage({key:'fake',prompt:'x'},async()=>new Response('do not show fake', {status:401})),/Clé OpenAI invalide/);
  assert.equal(imageModel,'gpt-image-2.5-flare');assert.equal(imageQuality,'low');
 });
+
+test('background image jobs capture their own idea and revision, reject duplicates, continue independently',async()=>{
+ const {createLoreImageJobs}=await import('./lore-map.js'),generated=[],uploads=[],stages=[],waiters=new Map();
+ const mgr=createLoreImageJobs({
+  checkCloud:async()=>{},
+  generate:({prompt})=>new Promise(resolve=>{generated.push(prompt);waiters.set(prompt,resolve);}),
+  upload:async (idea,blob)=>{uploads.push({id:idea.id,rev:idea.edit_rev,blob});return {cloudDeleted:true};},
+  onChange:j=>stages.push([j.id,j.state])
+ });
+ const a={id:'a',title:'Khatarn',state:'active',edit_rev:4},b={id:'b',title:'Autre',state:'active',edit_rev:7};
+ const first=mgr.start(a,{key:'test',prompt:'A',size:'1024x1024'});
+ a.edit_rev=99;assert.equal(await mgr.start(a,{prompt:'Duplicate'}),false);
+ const second=mgr.start(b,{key:'test',prompt:'B',size:'1024x1024'});
+ await Promise.resolve();assert.equal(mgr.holdsPage(),true);assert.deepEqual(generated,['A','B']);
+ waiters.get('B')('blobB');await second;assert.equal(mgr.jobs.get('a').state,'generating');
+ waiters.get('A')('blobA');await first;
+ assert.deepEqual(uploads,[{id:'b',rev:7,blob:'blobB'},{id:'a',rev:4,blob:'blobA'}]);
+ assert.equal(mgr.holdsPage(),false);assert.equal(mgr.jobs.get('a').state,'done');assert.equal(mgr.jobs.get('a').blob,null);
+ assert.deepEqual(stages.filter(x=>x[0]==='a').map(x=>x[1]),['checking','generating','uploading','done']);
+});
+test('failed background upload retains image and retries storage only; preflight failure spends nothing',async()=>{
+ const {createLoreImageJobs}=await import('./lore-map.js');let generateCount=0,uploadCount=0,ready=false,failUpload=true;
+ const mgr=createLoreImageJobs({checkCloud:async()=>{if(!ready)throw Error('Cloudinary non configuré');},generate:async()=>{generateCount++;return 'image';},upload:async(idea,blob)=>{uploadCount++;assert.equal(blob,'image');if(failUpload)throw Error('upload');assert.equal(idea.edit_rev,2);return {cloudDeleted:true};}});
+ const i={id:'a',state:'active',edit_rev:1};
+ assert.equal(await mgr.start(i,{prompt:'A'}),false);assert.equal(generateCount,0);assert.equal(mgr.holdsPage(),false);
+ ready=true;assert.equal(await mgr.start(i,{prompt:'A'}),false);assert.equal(generateCount,1);assert.equal(uploadCount,1);assert.equal(mgr.jobs.get('a').blob,'image');assert.equal(mgr.holdsPage(),true);
+ assert.equal(await mgr.start(i,{prompt:'A'}),false);failUpload=false;
+ assert.equal(await mgr.retry('a',{...i,edit_rev:2}),true);assert.equal(generateCount,1);assert.equal(uploadCount,2);assert.equal(mgr.holdsPage(),false);
+});

@@ -346,3 +346,32 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 .lore-image-wait-dots>span:nth-child(3){animation-delay:.28s}
 @keyframes lore-image-wait-hop{0%,60%,100%{transform:translateY(0);opacity:.62}30%{transform:translateY(-5px);opacity:1}}
 @media(prefers-reduced-motion:reduce){.lore-image-wait-dots>span{animation:none;opacity:1}}
+
+/* Character portrait: align the upper source, move it down to reveal the face,
+   and fade the upper edge before it enters the visible hexagon. */
+.lore-tile[data-type=characters]>.lore-character-art-frame{
+ position:absolute;display:block;inset:1px;overflow:hidden;z-index:1;pointer-events:none;
+ -webkit-mask-image:linear-gradient(to bottom,transparent 0%,transparent 31%,rgba(0,0,0,.04) 35%,rgba(0,0,0,.30) 41%,rgba(0,0,0,.67) 49%,rgba(0,0,0,.93) 58%,black 66%);
+ mask-image:linear-gradient(to bottom,transparent 0%,transparent 31%,rgba(0,0,0,.04) 35%,rgba(0,0,0,.30) 41%,rgba(0,0,0,.67) 49%,rgba(0,0,0,.93) 58%,black 66%);
+}
+.lore-character-art-frame>.lore-tile-art{display:block;width:100%;height:100%;padding:0;object-fit:cover;object-position:50% 0%;transform:translateY(29%);pointer-events:none}
+.lore-character-art-frame>.lore-tile-art:not([src]){display:none}
+
+/* Background tasks remain unobtrusive and accessible on all Atelier tabs. */
+.lore-image-job-panel{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));z-index:1100;width:min(330px,calc(100vw - 24px));border:1px solid #625582;border-radius:15px;background:#171726f5;box-shadow:0 6px 26px #0008;color:var(--fg);overflow:hidden}
+.lore-image-job-head{display:flex;justify-content:space-between}
+.lore-image-job-toggle{width:100%;text-align:left;min-height:44px;background:#242038;border:0;border-radius:0;color:#e3d6ff}
+.lore-image-job-toggle::after{content:'⌃';float:right}.lore-image-job-toggle[aria-expanded=false]::after{content:'⌄'}
+.lore-image-job-list{max-height:min(34dvh,300px);overflow:auto;padding:6px 10px}
+.lore-image-job-row{padding:8px 0;display:grid;gap:4px;overflow-wrap:anywhere}
+.lore-image-job-row+.lore-image-job-row{border-top:1px solid var(--line)}
+.lore-image-job-name{font-size:.85rem}
+.lore-image-job-message{margin:0;color:#d0c4eb;font-size:.81rem;line-height:1.4}
+.lore-image-job-row[data-state=done] .lore-image-job-message{color:#8ce4b5}
+.lore-image-job-row[data-state=error] .lore-image-job-message{color:#ffb1b8}
+.lore-image-job-actions{display:flex;flex-wrap:wrap;gap:5px}
+.lore-image-job-actions button{min-height:36px;font-size:.75rem;padding:.35rem .5rem}
+.lore-detail-image-job{border-top:1px solid #49425e;margin-top:3px}
+.lore-image-job-panel.collapsed{width:auto;max-width:calc(100vw - 24px)}
+.lore-image-job-panel.collapsed .lore-image-job-toggle{padding-inline:13px}
+.lore-image-job-toggle::after{margin-inline-start:12px}

@@ -21,6 +21,11 @@ html=html.replace(actions,(_,controls)=>`<div class="bar-actions"><details id="a
 const metrics='<div class="metrics" aria-label="Résumé du tableau">';
 html=html.replace(metrics,'<div class="board-summary">'+addTask+metrics).replace('</span></button></div></section>\n<section class="toolbar"','</span></button></div></div></section>\n<section class="toolbar"');
 write(dir+'/index.html',html);
+// Do not reload on a new release while an image is generating/uploading or
+// a paid result awaits a retry. The old Sites updater remains unchanged.
+let updates=read(dir+'/updates.js','utf8');
+updates=updates.replace('canRefresh:()=>!document.hidden',"canRefresh:()=>document.documentElement.dataset.loreImageWork!=='true'&&!document.querySelector('dialog[open]')&&!document.hidden");
+write(dir+'/updates.js',updates);
 write(dir+'/bootstrap.js',`import {start} from '../bootstrap-core.js';\nimport {installHeader} from '../header.js';\ninstallHeader();\nstart(()=>Promise.all([import('./app.js'),import('./prompts.js'),import('./questions.js'),import('./sheets.js'),import('./updates.js'),import('./lore.js')]));\n`);
 let js=read(dir+'/app.js','utf8');const needle="      links.append(open,download);item.append(descriptor,links);cards.push(item);";
 if(!js.includes(needle))throw Error('PDF controls not found');js=js.replace(needle,`      const showPDF=async(ev,save)=>{ev.preventDefault();const w=save?null:window.open('about:blank','_blank');try{const r=await fetch(url);if(!r.ok)throw Error('PDF indisponible');const blob=await r.blob();const file=URL.createObjectURL(blob);if(save){const a=document.createElement('a');a.href=file;a.download=download.download;document.body.append(a);a.click();a.remove();}else if(w){w.location.replace(file);}else{location.assign(file);}setTimeout(()=>URL.revokeObjectURL(file),60000);}catch(e){w?.close();status.hidden=false;status.textContent='Impossible de charger le PDF.';}};open.addEventListener('click',e=>showPDF(e,false));download.addEventListener('click',e=>showPDF(e,true));\n${needle}`);js=js.replace("by('sync').hidden=!board;",'');write(dir+'/app.js',js);

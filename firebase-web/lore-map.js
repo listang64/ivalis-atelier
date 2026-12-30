@@ -34,6 +34,31 @@ export function resizeLoreViewport(view,previous,next,layout){
  if(wasFit){const s=fitScale(next.w,next.h);return {s,x:(next.w-layout.width*s)/2,y:(next.h-layout.height*s)/2};}
  return {...view,x:view.x+(next.w-previous.w)/2,y:view.y+(next.h-previous.h)/2};
 }
+// Jobs belong to the page, not to the dialog. Each request captures its
+// own idea/revision and cannot accidentally attach to whatever idea is open later.
+export function createLoreImageJobs({checkCloud,generate,upload,onChange=()=>{}}){
+ const jobs=new Map(),pending=j=>j&&['checking','generating','uploading'].includes(j.state);
+ const set=(j,state,message)=>{j.state=state;j.message=message;onChange(j);};
+ const fail=(j,e)=>set(j,'error',e?.name==='TimeoutError'?'Délai dépassé. La demande peut avoir été facturée ; vérifie avant de relancer.':e?.message||'L’image n’a pas pu être enregistrée.');
+ async function save(j){
+  set(j,'uploading','Envoi vers Cloudinary');const result=await upload(j.idea,j.blob);
+  j.blob=null;set(j,'done',result.cloudDeleted===false?'Image enregistrée ; nettoyage de l’ancienne en attente.':'Image enregistrée.');
+ }
+ async function start(idea,{key,prompt,size,file=null}={}){
+  if(idea.state!=='active'||pending(jobs.get(idea.id))||jobs.get(idea.id)?.blob)return false;
+  const j={id:idea.id,idea:{...idea},state:'checking',message:'Vérification de Cloudinary',blob:file};jobs.set(j.id,j);onChange(j);
+  try{await checkCloud(j.idea);if(!file){set(j,'generating','Génération en cours');j.blob=await generate({key,prompt,size});}await save(j);return true;}
+  catch(e){fail(j,e);return false;}
+ }
+ async function retry(id,latest){
+  const j=jobs.get(id);if(!j||pending(j)||!j.blob||!latest||latest.id!==id||latest.state!=='active')return false;
+  j.idea={...latest};set(j,'checking','Vérification de Cloudinary');
+  try{await checkCloud(j.idea);await save(j);return true;}catch(e){fail(j,e);return false;}
+ }
+ function dismiss(id){const j=jobs.get(id);if(!j||pending(j))return false;jobs.delete(id);onChange(j);return true;}
+ return {jobs,pending,start,retry,dismiss,holdsPage:()=>[...jobs.values()].some(j=>pending(j)||!!j.blob)};
+}
+
 function mountLore(){
  const $=id=>document.getElementById(id),tree=$('loreTree'),form=$('loreForm'),modal=$('loreDialog'),detail=$('loreDetail'),status=$('loreStatus'),retry=$('loreRetry');
  form.elements.details.rows=9;
@@ -133,13 +158,11 @@ function mountLore(){
  // A draft is local to this dialog; it never edits the saved idea or its votes.
  const promptDialog=el('dialog',null,'lore-prompt-dialog'),promptHeader=el('header'),promptTitle=el('h2','Créer une image'),promptBody=el('div',null,'lore-prompt-body');
  promptDialog.id='lorePromptDialog';promptTitle.id='lorePromptTitle';promptDialog.setAttribute('aria-labelledby',promptTitle.id);
- const promptClose=button('×',()=>{if(!promptWorking)promptDialog.close();},'lore-detail-icon');promptClose.setAttribute('aria-label','Fermer');promptHeader.append(promptTitle,promptClose);promptDialog.append(promptHeader,promptBody);document.body.append(promptDialog);
- let promptIdea=null,promptDraft='',promptRace=null,promptRaceDraft='',promptWorking=false,generatedBlob=null,generatedURL=null;
- function clearGenerated(){if(generatedURL)URL.revokeObjectURL(generatedURL);generatedURL=null;generatedBlob=null;}
- promptDialog.addEventListener('close',()=>{if(promptDialog.open)return;clearGenerated();promptIdea=promptRace=null;promptDraft=promptRaceDraft='';promptBody.replaceChildren();});
- promptDialog.addEventListener('cancel',e=>{if(promptWorking)e.preventDefault();});
- detail.addEventListener('close',()=>{if(promptDialog.open&&!promptWorking)promptDialog.close();});
- function openLorePrompt(i){if(promptDialog.open||sending)return;promptIdea=i;promptDraft=loreIdeaPromptText(i);promptRace=null;promptRaceDraft='';clearGenerated();promptDialog.showModal();if(i.category==='characters')choosePromptRace();else editPrompt();}
+ const promptClose=button('×',()=>promptDialog.close(),'lore-detail-icon');promptClose.setAttribute('aria-label','Fermer');promptHeader.append(promptTitle,promptClose);promptDialog.append(promptHeader,promptBody);document.body.append(promptDialog);
+ let promptIdea=null,promptDraft='',promptRace=null,promptRaceDraft='';
+ promptDialog.addEventListener('close',()=>{if(promptDialog.open)return;promptIdea=promptRace=null;promptDraft=promptRaceDraft='';promptBody.replaceChildren();});
+ detail.addEventListener('close',()=>{if(promptDialog.open)promptDialog.close();if(imageNeedsRefresh)void refresh();});
+ function openLorePrompt(i){if(promptDialog.open||sending||imageJobLocked(i.id))return;promptIdea=i;promptDraft=loreIdeaPromptText(i);promptRace=null;promptRaceDraft='';promptDialog.showModal();if(i.category==='characters')choosePromptRace();else editPrompt();}
  function choosePromptRace(){
   promptTitle.textContent='Choisir la race';const grid=el('div',null,'lore-prompt-races');
   for(const race of loreRaces){const choice=button(race.name,()=>{if(promptRace!==race){promptRace=race;promptRaceDraft=race.description+' '+race.appearance;}editPrompt();});if(promptRace===race)choice.classList.add('active');grid.append(choice);}
@@ -159,29 +182,67 @@ function mountLore(){
   const items=[desc,label];
   if(promptRace){const box=el('details',null,'lore-prompt-race-description'),summary=el('summary','Race : '+promptRace.name+' · description intégrée'),raceLabel=el('label','Description de la race (ajustable)'),field=el('textarea');field.rows=5;field.id='lorePromptRaceText';field.value=promptRaceDraft;field.oninput=()=>{promptRaceDraft=field.value;};raceLabel.append(field);box.append(summary,raceLabel);items.push(box);}
   if(promptIdea.is_place===true)items.push(el('p','📍 Lieu : aucun personnage ne sera demandé dans l’image.','lore-prompt-place'));
-  const info=el('p','GPT Image 2.5 Flare · qualité basse · génération facturée par OpenAI.','lore-byline'),notice=el('p',null,'lore-prompt-status');notice.setAttribute('role','status');
-  const controls=el('div',null,'lore-prompt-buttons'),copy=button('Copier le prompt',()=>{if(!promptWorking){if(!promptDraft.trim()){notice.textContent='Garde au moins une description visuelle.';return;}void copyPreparedPrompt(composedPrompt(),notice);}}),gen=button('Générer l’image',async()=>{
-   if(promptWorking)return;if(!promptDraft.trim()){notice.textContent='Garde au moins une description visuelle.';return;}
+  const info=el('p','GPT Image 2.5 Flare · qualité basse · génération facturée par OpenAI. L’image sera enregistrée automatiquement dans cette idée, même si tu fermes la fiche.','lore-byline'),notice=el('p',null,'lore-prompt-status');notice.setAttribute('role','status');
+  const controls=el('div',null,'lore-prompt-buttons'),copy=button('Copier le prompt',()=>{if(!promptDraft.trim()){notice.textContent='Garde au moins une description visuelle.';return;}void copyPreparedPrompt(composedPrompt(),notice);}),gen=button('Générer et enregistrer',()=>{
+   if(!promptDraft.trim()){notice.textContent='Garde au moins une description visuelle.';return;}
    if(promptIdea.state!=='active'){notice.textContent='Restaure cette idée pour lui ajouter une image.';return;}
    const key=localImageKey();if(!key){notice.textContent='Ajoute ta clé OpenAI dans les réglages.';$('atelierOpenAIKey')?.click();return;}
-   promptWorking=true;promptClose.disabled=true;for(const control of promptBody.querySelectorAll('button,textarea,summary')){if('disabled' in control)control.disabled=true;}
-   imageProgress(notice,'Génération en cours',true);gen.textContent='Génération…';
-   try{generatedBlob=await generateLoreImage({key,prompt:composedPrompt(),size:imageSize(promptIdea)});generatedURL=URL.createObjectURL(generatedBlob);previewGenerated();}
-   catch(e){notice.textContent=e.name==='TimeoutError'?'Délai dépassé. La demande peut avoir été facturée ; vérifie avant de relancer.':e.message||'La génération a échoué.';gen.textContent='Générer l’image';for(const control of promptBody.querySelectorAll('button,textarea'))control.disabled=false;}
-   finally{promptWorking=false;promptClose.disabled=false;}
+   const idea={...promptIdea};if(imageJobLocked(idea.id)){notice.textContent='Une image est déjà en cours pour cette idée.';return;}
+   if(idea.image_asset&&!window.confirm('Générer une nouvelle image et remplacer automatiquement l’illustration actuelle de « '+idea.title+' » ?'))return;
+   const prompt=composedPrompt();promptDialog.close();void imageJobs.start(idea,{key,prompt,size:imageSize(idea)});
   },'primary');
   copy.id='lorePromptCopy';gen.id='lorePromptGenerate';if(promptIdea.state!=='active')gen.hidden=true;
   const back=button(promptRace?'← Race':'Annuler',()=>{if(promptRace)choosePromptRace();else promptDialog.close();},'lore-prompt-back');
   controls.append(back,copy,gen);items.push(info,notice,controls);promptBody.replaceChildren(...items);draft.focus({preventScroll:true});
  }
- function previewGenerated(){
-  promptTitle.textContent='Image générée';const photo=el('img',null,'lore-generated-preview');photo.src=generatedURL;photo.alt='Illustration générée de '+promptIdea.title;
-  const note=el('p',promptIdea.image_asset?'En enregistrant, tu remplaceras l’illustration existante.':'Enregistre cette illustration directement dans la fiche.','lore-byline'),notice=el('p',null,'lore-prompt-status');notice.setAttribute('role','status');
-  const actions=el('div',null,'lore-prompt-buttons'),back=button('← Modifier le prompt',()=>{if(promptWorking)return;clearGenerated();editPrompt();}),download=button('Télécharger',()=>{const a=el('a');a.href=generatedURL;a.download='Ivalis-'+promptIdea.title.replace(/[^\p{L}\p{N}-]+/gu,'-')+'.png';a.click();}),save=button(promptIdea.image_asset?'Remplacer l’image':'Enregistrer dans l’idée',async()=>{
-   if(promptWorking)return;promptWorking=true;promptClose.disabled=back.disabled=download.disabled=save.disabled=true;imageProgress(notice,'Envoi vers Cloudinary',true);
-   try{if(await attachImage(promptIdea,generatedBlob,(msg,loading)=>imageProgress(notice,msg,loading)))promptDialog.close();}
-   finally{promptWorking=false;promptClose.disabled=back.disabled=download.disabled=save.disabled=false;}
-  },'primary');save.id='lorePromptSaveImage';actions.append(back,download,save);promptBody.replaceChildren(photo,note,notice,actions);
+ // Persistent non-modal progress, visible even outside the Lore tab.
+ const jobPanel=el('aside',null,'lore-image-job-panel'),jobHeader=el('div',null,'lore-image-job-head'),jobSummary=button('Images',()=>{jobList.hidden=!jobList.hidden;jobPanel.classList.toggle('collapsed',jobList.hidden);jobSummary.setAttribute('aria-expanded',String(!jobList.hidden));},'lore-image-job-toggle'),jobList=el('div',null,'lore-image-job-list');
+ jobPanel.id='loreImageJobs';jobPanel.setAttribute('aria-label','Images en arrière-plan');jobList.hidden=window.matchMedia('(max-width:480px)').matches;jobPanel.classList.toggle('collapsed',jobList.hidden);jobSummary.setAttribute('aria-expanded',String(!jobList.hidden));jobHeader.append(jobSummary);jobList.setAttribute('aria-live','polite');jobPanel.append(jobHeader,jobList);jobPanel.hidden=true;document.body.append(jobPanel);
+ const detailImageJob=el('div',null,'lore-detail-image-job');detailImageJob.id='loreDetailImageJob';detailImageJob.setAttribute('role','status');detailImageJob.hidden=true;$('loreDetailStatus').after(detailImageJob);
+ let imageNeedsRefresh=false,holdsPage=false;
+ const beforeImageUnload=e=>{e.preventDefault();e.returnValue='';};
+ const imageJobs=createLoreImageJobs({
+  checkCloud:async(idea)=>{const r=await (await imageRequest('config')).json();if(!r.configured)throw Error('Cloudinary doit être connecté dans les réglages d’une idée avant de générer ou envoyer une image.');const data=await api(),latest=data.ideas.find(x=>x.id===idea.id);if(!latest||latest.state!=='active'||latest.edit_rev!==idea.edit_rev)throw Error('La fiche a été modifiée. Rouvre-la avant de réessayer.');},
+  generate:generateLoreImage,
+  upload:async(i,file)=>{const prepared=await prepareImage(file);return (await imageRequest(i.id+'?rev='+i.edit_rev,{method:'POST',headers:{'Content-Type':prepared.type},body:prepared})).json();},
+  onChange:j=>{
+   syncImageJobs();
+   if(j.state==='done'&&imageJobs.jobs.get(j.id)===j){imageNeedsRefresh=true;void refreshAfterImage(j.id);}
+  }
+ });
+ function imageJobLocked(id){const j=imageJobs.jobs.get(id);return !!(imageJobs.pending(j)||j?.blob);}
+ function discardJob(j){if(j.blob&&!window.confirm('Abandonner cette image non enregistrée ? Tu peux la télécharger avant.'))return;imageJobs.dismiss(j.id);}
+ function downloadJob(j){if(!j.blob)return;const url=URL.createObjectURL(j.blob),a=el('a');a.href=url;a.download='Ivalis-'+j.idea.title.replace(/[^\p{L}\p{N}-]+/gu,'-')+(j.blob.type==='image/png'?'.png':j.blob.type==='image/webp'?'.webp':j.blob.type==='image/jpeg'?'.jpg':'');a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+ async function retryJob(j){
+  if(imageJobs.pending(j))return;try{
+   const data=await api(),latest=data.ideas.find(x=>x.id===j.id);
+   if(!latest||latest.state!=='active'){j.message='Cette idée n’est plus active. Tu peux télécharger l’image.';syncImageJobs();return;}
+   if(latest.edit_rev!==j.idea.edit_rev&&!window.confirm('La fiche a été modifiée depuis la création de l’image. Veux-tu enregistrer cette image sur sa version actuelle ?'+(latest.image_asset?' Cela remplacera son image actuelle.':'')))return;
+   await imageJobs.retry(j.id,latest);
+  }catch(e){j.message=e.message||'Impossible de vérifier l’idée.';syncImageJobs();}
+ }
+ function jobRow(j,compact=false){
+  const row=el('div',null,'lore-image-job-row');row.dataset.jobId=j.id;row.dataset.state=j.state;
+  if(!compact)row.append(el('strong',j.idea.title,'lore-image-job-name'));
+  const line=el('p',null,'lore-image-job-message');imageProgress(line,j.message,imageJobs.pending(j));row.append(line);
+  if(!imageJobs.pending(j)){const actions=el('div',null,'lore-image-job-actions');if(j.blob){actions.append(button('Réessayer l’envoi',()=>void retryJob(j)),button('Télécharger',()=>downloadJob(j)));}actions.append(button(j.blob?'Abandonner':'Fermer',()=>discardJob(j)));row.append(actions);}
+  return row;
+ }
+ function syncImageJobs(){
+  const all=[...imageJobs.jobs.values()].reverse(),active=all.filter(imageJobs.pending).length;
+  jobPanel.hidden=!all.length;imageProgress(jobSummary,active?active+' image'+(active>1?'s':'')+' en cours':all.some(j=>j.state==='error')?'Images · à vérifier':'Images · terminées',active>0);
+  jobList.replaceChildren(...all.map(j=>jobRow(j)));
+  const hold=imageJobs.holdsPage();if(hold!==holdsPage){holdsPage=hold;document.documentElement.dataset.loreImageWork=String(hold);if(hold)window.addEventListener('beforeunload',beforeImageUnload);else window.removeEventListener('beforeunload',beforeImageUnload);}
+  syncImageJobDetail();
+ }
+ function syncImageJobDetail(){
+  const j=selected?imageJobs.jobs.get(selected):null;detailImageJob.hidden=!j;detailImageJob.replaceChildren(...(j?[jobRow(j,true)]:[]));
+  const locked=selected&&imageJobLocked(selected);for(const b of detail.querySelectorAll('.lore-create-prompt,.lore-quick-image'))b.disabled=!!locked;
+ }
+ async function refreshAfterImage(id){
+  if(!visible()||sending||modal.open||settingsDialog.open||reader.open||promptDialog.open||imageDialog.open||mapPreview.open||canvas?.dataset.interacting)return;
+  if(detail.open&&selected!==id)return;
+  await refresh(detail.open&&selected===id);
  }
  async function showLarge(i){const seq=++largeSequence;imageDialog.showModal();largeImage.alt='Illustration de '+i.title;largeStatus.textContent='Chargement…';largeImage.hidden=true;try{const blob=await (await imageRequest(i.id)).blob();if(!imageDialog.open||seq!==largeSequence)return;largeURL=URL.createObjectURL(blob);largeImage.src=largeURL;largeImage.hidden=false;largeStatus.textContent='';}catch(e){if(imageDialog.open&&seq===largeSequence)largeStatus.textContent=e.message;}}
  function releaseThumb(){thumbSequence++;if(thumbnailURL)URL.revokeObjectURL(thumbnailURL);thumbnailURL=null;}
@@ -195,7 +256,7 @@ function mountLore(){
   return preview;
  }
  function chooseImage(i,afterPick=()=>{}){
-  const picker=el('input');picker.type='file';picker.accept='image/*';picker.hidden=true;picker.onchange=()=>{const file=picker.files?.[0];picker.remove();if(file){afterPick();void attachImage(i,file);}};picker.addEventListener('cancel',()=>picker.remove(),{once:true});
+  if(imageJobLocked(i.id))return;const picker=el('input');picker.type='file';picker.accept='image/*';picker.hidden=true;picker.onchange=()=>{const file=picker.files?.[0];picker.remove();if(file){afterPick();void imageJobs.start(i,{file});}};picker.addEventListener('cancel',()=>picker.remove(),{once:true});
   // Put the input in the active dialog so it is usable with the iOS file picker.
   (settingsDialog.open?settingsDialog:detail).append(picker);picker.click();
  }
@@ -237,8 +298,8 @@ function mountLore(){
     organisation.push(el('small','Parent unique · du plus proche au plus éloigné','lore-byline'),linkBox);
    }
    sections.push(settingsSection('Organisation',...organisation));
-   const media=el('div',null,'lore-settings-buttons');media.append(button(i.image_asset?'Remplacer l’image':'Ajouter une image',()=>chooseImage(i,()=>settingsDialog.close()),'lore-image-add'));
-   if(i.image_asset)media.append(button('Supprimer l’image',()=>{settingsDialog.close();void removeImage(i);},'danger-subtle'));
+   const media=el('div',null,'lore-settings-buttons');const add=button(i.image_asset?'Remplacer l’image':'Ajouter une image',()=>chooseImage(i,()=>settingsDialog.close()),'lore-image-add');add.disabled=imageJobLocked(i.id);media.append(add);
+   if(i.image_asset){const remove=button('Supprimer l’image',()=>{settingsDialog.close();void removeImage(i);},'danger-subtle');remove.disabled=imageJobLocked(i.id);media.append(remove);}
    const mediaNodes=[media];if(model.author==='Nico')mediaNodes.push(button('Connexion Cloudinary',async()=>{if(sending)return;settingsDialog.close();busy(true);try{if(await connectCloudinary())$('loreDetailStatus').textContent='Cloudinary connecté.';}finally{busy(false);}},'lore-image-settings'));
    if(i.image_cleanup)mediaNodes.push(el('small','Ancienne image en attente de suppression sur Cloudinary.','lore-byline'),button('Réessayer le nettoyage',()=>{settingsDialog.close();void retryImageCleanup(i);},'lore-image-settings'));
    sections.push(settingsSection('Image',...mediaNodes));
@@ -255,11 +316,8 @@ function mountLore(){
   let source,url;try{try{source=await createImageBitmap(file);}catch{url=URL.createObjectURL(file);source=new Image();source.src=url;await source.decode();}const w=source.width||source.naturalWidth,h=source.height||source.naturalHeight,ratio=Math.min(1,2400/Math.max(w,h)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(w*ratio));canvas.height=Math.max(1,Math.round(h*ratio));canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.88));if(!blob||blob.size>8*1024*1024)throw Error();return blob;}catch{throw Error('Image non compatible. Essaie un JPEG, PNG ou WebP de moins de 8 Mo.');}finally{source?.close?.();if(url)URL.revokeObjectURL(url);}
  }
  async function connectCloudinary(){configForm.reset();configStatus.textContent='';configDialog.returnValue='';configDialog.showModal();const result=await new Promise(resolve=>{configDialog.addEventListener('close',()=>resolve(configDialog.returnValue==='connected'),{once:true});configForm.onsubmit=async e=>{e.preventDefault();configSave.disabled=true;configStatus.textContent='Vérification de la connexion…';const data=Object.fromEntries(new FormData(configForm));try{await imageRequest('config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});configDialog.close('connected');}catch(e){configStatus.textContent=e.message;}finally{configSave.disabled=false;}};});configDialog.returnValue='';return result;}
- async function attachImage(i,file,notify=()=>{}){if(sending)return false;const report=(msg,loading=false)=>{imageProgress($('loreDetailStatus'),msg,loading);notify(msg,loading);};busy(true);report('Préparation de l’image',true);try{const prepared=await prepareImage(file),state=await (await imageRequest('config')).json();if(!state.configured){if(!state.canConfigure)throw Error('Nico doit connecter Cloudinary une première fois.');const connected=await connectCloudinary();if(!connected){report('Ajout annulé.');return false;}}
-  report('Envoi vers Cloudinary',true);const result=await (await imageRequest(i.id+'?rev='+i.edit_rev,{method:'POST',headers:{'Content-Type':prepared.type},body:prepared})).json();await refresh(true);report(result.cloudDeleted===false?'Illustration enregistrée ; ancien fichier en attente de suppression.':'Illustration enregistrée.');return true;
- }catch(e){report(e.message||'Impossible d’ajouter l’image.');return false;}finally{busy(false);}}
  async function removeImage(i){
-  if(sending||!window.confirm('Supprimer définitivement cette illustration de l’Atelier et de Cloudinary ?'))return;
+  if(sending||imageJobLocked(i.id)||!window.confirm('Supprimer définitivement cette illustration de l’Atelier et de Cloudinary ?'))return;
   busy(true);$('loreDetailStatus').textContent='Suppression de l’image…';
   try{const result=await (await imageRequest(i.id+'?rev='+i.edit_rev+'&asset='+encodeURIComponent(i.image_asset),{method:'DELETE'})).json();await refresh(true);$('loreDetailStatus').textContent=result.cloudDeleted?'Illustration supprimée.':'Image retirée de l’idée ; Cloudinary n’a pas confirmé la suppression du fichier.';}
   catch(e){await refresh(true);$('loreDetailStatus').textContent=e.message||'Impossible de supprimer l’image.';}
@@ -295,7 +353,7 @@ function mountLore(){
  // The selected idea and every descendant stay lit. Other nodes remain
  // visible and interactive at 32% brightness; type filters work independently.
  function clearSpotlight(){if(!spotlightId)return;spotlightId=spotlightIds=null;applyTypeFilters();}
- document.addEventListener('click',e=>{if(spotlightId&&visible()&&!e.composedPath().includes(tree)&&!e.target.closest('dialog'))clearSpotlight();});
+ document.addEventListener('click',e=>{if(spotlightId&&visible()&&!e.composedPath().includes(tree)&&!e.target.closest('dialog')&&!e.composedPath().includes(jobPanel))clearSpotlight();});
  function highlightBranch(id){spotlightId=id;applyTypeFilters();}
  function selectTile(id){if(spotlightId===id){openDetail(id);return;}highlightBranch(id);}
  // The place filter is a lighting filter, not a layout/category filter.
@@ -318,7 +376,7 @@ function mountLore(){
  document.addEventListener('keydown',e=>{
    if(!fullscreen||detail.open||modal.open||imageDialog.open||configDialog.open||mapPreview.open||reader.open||settingsDialog.open||archiveDialog.open||searchDialog.open||promptDialog.open)return;
    if(e.key==='Escape'){e.preventDefault();setFullscreen(false);return;}
-   if(e.key==='Tab'){const nodes=[...tree.querySelectorAll('button:not(:disabled),[tabindex="0"]')] .filter(n=>n.tabIndex>=0&&n.getClientRects().length&&getComputedStyle(n).visibility!=='hidden');if(!nodes.length)return;const first=nodes[0],last=nodes.at(-1),active=document.activeElement;if(!nodes.includes(active)||e.shiftKey&&active===first||!e.shiftKey&&active===last){e.preventDefault();(e.shiftKey?last:first).focus({preventScroll:true});}}
+   if(e.key==='Tab'){const nodes=[...tree.querySelectorAll('button:not(:disabled),[tabindex="0"]'),...jobPanel.querySelectorAll('button:not(:disabled)')].filter(n=>n.tabIndex>=0&&n.getClientRects().length&&getComputedStyle(n).visibility!=='hidden');if(!nodes.length)return;const first=nodes[0],last=nodes.at(-1),active=document.activeElement;if(!nodes.includes(active)||e.shiftKey&&active===first||!e.shiftKey&&active===last){e.preventDefault();(e.shiftKey?last:first).focus({preventScroll:true});}}
  });
  function centerIdea(id){const b=layout?.boxes.find(x=>x.idea.id===id);if(!b||!canvas)return;view.s=Math.max(view.s,Math.min(1,(canvas.clientWidth-30)/tileWidth));view.x=canvas.clientWidth/2-(b.x+tileWidth/2)*view.s;view.y=canvas.clientHeight/2-(b.y+tileHeight/2)*view.s;drawView();}
  function bindPan(surface){
@@ -369,7 +427,7 @@ function mountLore(){
   artObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting)artInView.add(entry.target);else artInView.delete(entry.target);}loadTileArt();},{root:canvas});
   for(const node of tiles)artObserver.observe(node);
  }
- function tile(box){const i=box.idea,n=button(null,()=>selectTile(i.id),'lore-card lore-tile');n.dataset.idea=i.id;n.dataset.type=i.category;n.classList.toggle('lore-with-photo',!!i.image_asset);const geom=loreTileDimensions(i.category);n.style.left=(box.x+(tileWidth-geom.w)/2)+'px';n.style.top=(box.y+(tileHeight-geom.h)/2)+'px';n.style.width=geom.w+'px';n.style.height=geom.h+'px';n.style.scale=String(box.scale??1);n.setAttribute('aria-label',`${i.title}, ${i.vote_count?scoreLabel.format(i.average)+' sur 5':'sans note'}${i.is_place?', lieu':''}${isLoreAwaitingVote(i)?', à noter':''}`);n.setAttribute('aria-description','Premier appui : mettre en lumière la branche. Deuxième appui : ouvrir l’idée.');decorate(n,i);if(i.image_asset){const art=el('img',null,'lore-tile-art');art.alt='';art.setAttribute('aria-hidden','true');art.draggable=false;art.decoding='async';if(i.category==='monsters'){const frame=el('span',null,'lore-creature-art-frame');frame.setAttribute('aria-hidden','true');frame.append(art);n.append(frame);}else n.append(art);}const top=el('span',null,'lore-tile-top');top.append(el('span',i.author,'lore-byline'),score(i));n.append(top,el('strong',i.title,'lore-tile-title'),el('span',isLoreAwaitingVote(i)?'À noter · ouvrir':`${i.vote_count} vote${i.vote_count===1?'':'s'} · ouvrir`,'lore-vote-count'));return n;}
+ function tile(box){const i=box.idea,n=button(null,()=>selectTile(i.id),'lore-card lore-tile');n.dataset.idea=i.id;n.dataset.type=i.category;n.classList.toggle('lore-with-photo',!!i.image_asset);const geom=loreTileDimensions(i.category);n.style.left=(box.x+(tileWidth-geom.w)/2)+'px';n.style.top=(box.y+(tileHeight-geom.h)/2)+'px';n.style.width=geom.w+'px';n.style.height=geom.h+'px';n.style.scale=String(box.scale??1);n.setAttribute('aria-label',`${i.title}, ${i.vote_count?scoreLabel.format(i.average)+' sur 5':'sans note'}${i.is_place?', lieu':''}${isLoreAwaitingVote(i)?', à noter':''}`);n.setAttribute('aria-description','Premier appui : mettre en lumière la branche. Deuxième appui : ouvrir l’idée.');decorate(n,i);if(i.image_asset){const art=el('img',null,'lore-tile-art');art.alt='';art.setAttribute('aria-hidden','true');art.draggable=false;art.decoding='async';if(i.category==='monsters'||i.category==='characters'){const frame=el('span',null,i.category==='monsters'?'lore-creature-art-frame':'lore-character-art-frame');frame.setAttribute('aria-hidden','true');frame.append(art);n.append(frame);}else n.append(art);}const top=el('span',null,'lore-tile-top');top.append(el('span',i.author,'lore-byline'),score(i));n.append(top,el('strong',i.title,'lore-tile-title'),el('span',isLoreAwaitingVote(i)?'À noter · ouvrir':`${i.vote_count} vote${i.vote_count===1?'':'s'} · ouvrir`,'lore-vote-count'));return n;}
  function photoBadge(box){const i=box.idea;if(!i.image_asset)return null;const geom=loreTileDimensions(i.category),b=button(null,()=>void showMapPreview(i,b),'lore-photo-badge');b.dataset.type=i.category;b.dataset.photoIdea=i.id;const dx=geom.shape==='rect'?geom.w/2-27:0,dy=geom.shape==='circle'?geom.h/2-31:geom.shape==='hexagon'?geom.h/2-48:geom.h/2-27;b.style.left=(box.x+tileWidth/2+dx*(box.scale??1))+'px';b.style.top=(box.y+tileHeight/2+dy*(box.scale??1))+'px';b.setAttribute('aria-label','Aperçu photo : '+i.title);b.setAttribute('aria-expanded','false');b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-controls',mapPreview.id);b.title='Voir l’illustration';const icon=svg('svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');const frame=svg('rect');for(const [k,v] of Object.entries({x:3,y:4,width:18,height:16,rx:2}))frame.setAttribute(k,v);const sun=svg('circle');sun.setAttribute('cx','9');sun.setAttribute('cy','9');sun.setAttribute('r','2');const peak=svg('path');peak.setAttribute('d','M4 17l5-5 4 4 3-3 4 4');icon.append(frame,sun,peak);b.append(icon);
   b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!canvas?.dataset.interacting&&!mapPreview.open&&freshHover(e))void showMapPreview(i,b);});return b;
  }
@@ -465,15 +523,15 @@ function mountLore(){
   if(active){const group=el('div',null,'lore-vote-buttons');group.setAttribute('role','group');group.setAttribute('aria-label','Ta note');for(let rating=1;rating<=5;rating++){const b=button(String(rating),()=>mutate(i,'vote',rating));b.dataset.vote=String(rating);b.setAttribute('aria-pressed',String(i.own_rating===rating));b.setAttribute('aria-label',rating+' sur 5');group.append(b);}voteNodes.push(group);}
   vote.replaceChildren(...voteNodes);
   const daily=[];if(active){const linked=button('＋ Idée liée',()=>{detail.close();openForm(i);},'primary lore-link-create');linked.setAttribute('aria-label','Créer une idée liée');daily.push(linked);if(!i.image_asset)daily.push(button('＋ Image',()=>chooseImage(i),'lore-quick-image'));}
-  if(!active)daily.push(button('Restaurer l’idée',()=>confirmArchive(i),'primary lore-link-create'));daily.push(button('Créer une image',()=>openLorePrompt(i),'lore-create-prompt'));actions.replaceChildren(...daily);
+  if(!active)daily.push(button('Restaurer l’idée',()=>confirmArchive(i),'primary lore-link-create'));daily.push(button('Créer une image',()=>openLorePrompt(i),'lore-create-prompt'));actions.replaceChildren(...daily);syncImageJobDetail();
  }
  async function toggleSpacing(i){if(sending)return;busy(true);$('loreDetailStatus').textContent='Enregistrement…';try{await api('/'+i.id,'PUT',{title:i.title,details:i.details,rev:i.edit_rev,space_extra:i.space_extra!==true});focusNext=i.id;await refresh(true);$('loreDetailStatus').textContent=retry.hidden?(i.space_extra?'Espacement normal rétabli.':'Espacement augmenté.'):status.textContent;}catch(e){await refresh(true);$('loreDetailStatus').textContent=e.message||'Impossible de modifier l’espacement.';}finally{busy(false);}}
  function openForm(parent=null,edit=null){if(!model||sending)return;form.reset();placeCheck.checked=edit?.is_place===true;editing=edit;parentId=parent?.id??null;spaceOption.hidden=!edit;spaceButton.setAttribute('aria-pressed',String(edit?.space_extra===true));spaceButton.classList.toggle('active',edit?.space_extra===true);const cat=form.elements.category;const map=edit?loreGroup(edit.category):parent?loreGroup(parent.category):category;const kinds=['world','monsters','characters','scenarios','other'].filter(k=>!map||sameLoreGroup(k,map));cat.replaceChildren(...kinds.map(k=>{const opt=el('option',k==='world'?'Idée monde':k==='monsters'?'Créature':k==='characters'?'Personnage':sectionLabel(k));opt.value=k;return opt;}));cat.closest('label').firstChild.textContent=map==='world'||!map?'Type d’idée':'Rubrique';cat.disabled=!!edit||!!map&&map!=='world';cat.closest('label').hidden=!!edit;cat.value=edit?.category??(map==='world'?'world':map)??'world';$('loreDialogTitle').textContent=edit?'Modifier l’idée':parent?'Créer une idée liée':'Proposer une idée';$('loreParent').hidden=!parent&&!edit;$('loreParent').textContent=edit?'Modifier le titre ou le texte réinitialise les votes. L’espacement et la case Lieu ne changent pas les notes.':parent?'Liée à : '+parent.title:'';$('loreFormError').hidden=true;$('loreAuthor').textContent='Proposée par '+(edit?.author??model.author);form.querySelector('.lore-rating').hidden=!!edit;for(const radio of form.querySelectorAll('[name="rating"]'))radio.disabled=!!edit;$('loreSubmit').textContent=edit?'Enregistrer la modification':'Ajouter l’idée';if(edit){form.elements.title.value=edit.title;form.elements.details.value=edit.details;}modal.showModal();form.elements.title.focus();}
- async function refresh(force=false){if(!visible()||(!force&&(sending||modal.open||detail.open||mapPreview.open||searchDialog.open||canvas?.dataset.interacting)))return;if(loading){if(!force)return loading;await loading;}loading=(async()=>{try{const data=await api();if(!force&&(mapPreview.open||detail.open||searchDialog.open))return;if(force||JSON.stringify(model)!==JSON.stringify(data)){model=data;render();if(detail.open)renderDetail();}if(!retry.hidden||status.textContent==='Chargement…')message('');if(data.ideas.some(i=>i.image_cleanup))setTimeout(()=>void checkImageCleanup(data),0);}catch(e){message(e.message||'Impossible de charger le Lore.',true);}finally{loading=null;}})();return loading;}
+ async function refresh(force=false){if(!visible()||(!force&&(sending||modal.open||detail.open||mapPreview.open||searchDialog.open||canvas?.dataset.interacting)))return;if(loading){if(!force)return loading;await loading;}loading=(async()=>{try{const data=await api();if(!force&&(mapPreview.open||detail.open||searchDialog.open))return;imageNeedsRefresh=false;if(force||JSON.stringify(model)!==JSON.stringify(data)){model=data;render();if(detail.open)renderDetail();}if(!retry.hidden||status.textContent==='Chargement…')message('');if(data.ideas.some(i=>i.image_cleanup))setTimeout(()=>void checkImageCleanup(data),0);}catch(e){message(e.message||'Impossible de charger le Lore.',true);}finally{loading=null;}})();return loading;}
  function busy(value){sending=value;tree.setAttribute('aria-busy',String(value));}
  async function mutate(i,action,rating,target_id){if(sending)return;busy(true);$('loreDetailStatus').textContent='';message('');try{await api('/'+i.id,action==='delete'?'DELETE':'PATCH',action==='delete'?undefined:{action,rating,target_id,rev:i.edit_rev,vote_round:i.vote_round??0});if(action!=='vote'&&action!=='link'&&action!=='reparent')detail.close();if(action==='link'||action==='reparent')focusNext=i.id;await refresh(true);const msg={vote:'Note enregistrée.',link:'Lien enregistré.',reparent:'Parent mis à jour.',archive:'Idée archivée.',restore:'Idée restaurée.',delete:'Idée supprimée.'}[action];if((action==='link'||action==='reparent')&&detail.open){$('loreDetailStatus').textContent=msg;}else if(action==='vote'&&detail.open){$('loreDetailStatus').textContent=msg;detail.querySelector('[data-vote="'+rating+'"]').focus({preventScroll:true});}else if(retry.hidden)message(msg);}catch(e){await refresh(true);$('loreDetailStatus').textContent=e.message||'Impossible d’enregistrer ce changement.';message(e.message,true);}finally{busy(false);}}
  $('loreActive').onclick=()=>{cameraSequence++;spotlightId=spotlightIds=null;archived=false;message('');canvas=null;render(true);};$('loreArchived').onclick=()=>{cameraSequence++;spotlightId=spotlightIds=null;archived=true;message('');canvas=null;render(true);};retry.onclick=()=>void refresh();$('loreNew').onclick=()=>openForm();$('loreClose').onclick=()=>{if(!sending)modal.close();};$('loreDetailClose').onclick=()=>{if(!sending)detail.close();};for(const d of [modal,detail])d.addEventListener('cancel',e=>{if(sending)e.preventDefault();});
  form.onsubmit=async e=>{e.preventDefault();if(sending||!form.reportValidity())return;if(!form.elements.title.value.trim()){form.elements.title.value='';form.reportValidity();return;}const error=$('loreFormError');error.hidden=true;const input=Object.fromEntries(new FormData(form));input.rating=Number(input.rating);input.category=form.elements.category.value;input.is_place=placeCheck.checked;if(parentId)input.parent_id=parentId;busy(true);$('loreSubmit').disabled=true;try{const edit=editing;const r=edit?await api('/'+edit.id,'PUT',{title:input.title,details:input.details,rev:edit.edit_rev,space_extra:spaceButton.getAttribute('aria-pressed')==='true',is_place:input.is_place}):await api('','POST',input);archived=false;category=loreGroup(input.category);focusNext=category==='world'&&!enabledTypes.has(input.category)?null:r.id;canvas=null;modal.close();await refresh(true);if(retry.hidden)message(edit?(r.votes_reset?'Idée modifiée, votes réinitialisés.':r.changed?'Idée mise à jour.':'Aucune modification.'):(category==='world'&&!enabledTypes.has(input.category)?'Idée ajoutée et notée. Active le filtre '+sectionLabel(input.category)+' pour la voir.':'Idée ajoutée et notée.'));if(edit)openDetail(r.id);}catch(err){error.textContent=err.message||'Impossible d’ajouter l’idée.';error.hidden=false;}finally{busy(false);$('loreSubmit').disabled=false;}};
- window.addEventListener('hashchange',()=>{hideMapPreview();if(location.hash!=='#lore'){clearSpotlight();if(searchDialog.open)searchDialog.close();clearTileArt();for(const img of tree.querySelectorAll('.lore-tile-art'))img.removeAttribute('src');if(reader.open)reader.close();if(promptDialog.open&&!promptWorking)promptDialog.close();if(settingsDialog.open)settingsDialog.close();if(detail.open)detail.close();if(fullscreen)setFullscreen(false,false);}else if(stage&&layout&&canvas)watchTileArt();void refresh();});for(const event of ['pageshow','focus'])window.addEventListener(event,()=>void refresh());document.addEventListener('visibilitychange',()=>{loadTileArt();void refresh();});setInterval(()=>void refresh(),45000);void refresh();
+ window.addEventListener('hashchange',()=>{hideMapPreview();if(location.hash!=='#lore'){clearSpotlight();if(searchDialog.open)searchDialog.close();clearTileArt();for(const img of tree.querySelectorAll('.lore-tile-art'))img.removeAttribute('src');if(reader.open)reader.close();if(promptDialog.open)promptDialog.close();if(settingsDialog.open)settingsDialog.close();if(detail.open)detail.close();if(fullscreen)setFullscreen(false,false);}else if(stage&&layout&&canvas)watchTileArt();void refresh();});for(const event of ['pageshow','focus'])window.addEventListener(event,()=>void refresh());document.addEventListener('visibilitychange',()=>{loadTileArt();void refresh();});setInterval(()=>void refresh(),45000);void refresh();
 }
 if(typeof document!=='undefined')mountLore();
