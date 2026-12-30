@@ -115,3 +115,32 @@ test('structured lore text round-trips with headings and no schema migration, wh
  item=(await get(b,'/api/lore')).ideas.find(i=>i.id===legacy);assert.equal(item.details,details);assert.equal(item.vote_count,0);
  const last=loreRows(item.details).at(-1);assert.ok(item.review.details.slice(last.offset,last.offset+last.text.length).includes('1'));
 });
+
+test('vote comments are personal shared feedback, with independent unread revisions',async()=>{
+ const r=await call(n,'/api/lore','POST',{title:'Feedback test',details:'Text',category:'world',rating:5}),id=(await r.json()).id,path='/api/lore/'+id;
+ const read=async api=>(await get(api,'/api/lore')).ideas.find(i=>i.id===id);
+ assert.equal((await read(n)).unread_comment,false);
+ assert.equal((await call(b,path,'PATCH',{action:'comment',comment:'No vote',comment_rev:0,vote_round:0,rating:3})).status,409);
+ assert.equal((await call(n,path,'PATCH',{action:'comment',comment:'Très bonne idée',comment_rev:0,vote_round:0,rating:5})).status,200);
+ assert.equal((await read(n)).unread_comment,false);assert.equal((await read(b)).unread_comment,true);
+ assert.equal((await read(b)).comments.nico.text,'Très bonne idée');assert.equal((await read(b)).comments.nico.comment_rating,5);
+ assert.equal((await call(b,path,'PATCH',{action:'comment_seen',comment_rev:1})).status,200);assert.equal((await read(b)).unread_comment,false);
+ assert.equal((await call(n,path,'PATCH',{action:'vote',rating:4})).status,200);assert.equal((await read(b)).unread_comment,false);assert.equal((await read(b)).comments.nico.rev,1);
+ assert.equal((await call(n,path,'PATCH',{action:'vote',rating:5})).status,200);assert.equal((await read(b)).unread_comment,false);
+ assert.equal((await call(b,path,'PATCH',{action:'vote',rating:3})).status,200);
+ assert.equal((await call(b,path,'PATCH',{action:'comment',comment:'À détailler',comment_rev:0,vote_round:0,rating:3})).status,200);
+ assert.equal((await read(n)).unread_comment,true);assert.equal((await read(b)).unread_comment,false);
+ assert.equal((await read(n)).average,4);assert.equal((await read(n)).edit_rev,1);
+ assert.equal((await call(n,path,'PATCH',{action:'comment',comment:'Modifié',comment_rev:1,vote_round:0,rating:5})).status,200);
+ assert.equal((await call(n,path,'PATCH',{action:'comment',comment:'Concurrent',comment_rev:1,vote_round:0,rating:5})).status,409);
+ assert.equal((await call(b,path,'PATCH',{action:'comment_seen',comment_rev:1})).status,409);assert.equal((await read(b)).unread_comment,true);
+ assert.equal((await call(b,path,'PATCH',{action:'comment_seen',comment_rev:2})).status,200);assert.equal((await read(b)).unread_comment,false);
+ assert.equal((await call(n,path,'PUT',{title:'Feedback test',details:'New',rev:1})).status,200);
+ assert.equal((await read(n)).vote_count,0);assert.equal((await read(n)).comments.ben.text,'À détailler');assert.equal((await read(n)).comments.ben.previous,true);
+ assert.equal((await call(n,path,'PATCH',{action:'comment',comment:'Old',comment_rev:2,vote_round:0,rating:5})).status,409);
+ assert.equal((await call(n,path,'PATCH',{action:'vote',rating:4,vote_round:1})).status,200);
+ assert.equal((await call(n,path,'PATCH',{action:'comment',comment:'',comment_rev:2,vote_round:1,rating:4})).status,200);
+ assert.equal((await read(b)).unread_comment,false);
+ const m=createAPI(store,{role:'nico',uid:'muse-uid',includeComments:false,release:async()=>''});
+ assert.equal((await read(m)).comments,undefined);assert.equal((await call(m,path,'PATCH',{action:'comment_seen',comment_rev:1})).status,404);
+});

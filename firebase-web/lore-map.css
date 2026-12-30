@@ -400,3 +400,29 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 .lore-formatted-line>span:last-child{min-width:0;overflow-wrap:anywhere}
 .lore-formatted-heading{margin:1.55em 0 .2rem;display:flex;justify-content:flex-start}
 @media(max-width:480px){.lore-editor-list{padding:9px}.lore-add-heading{min-height:36px}.lore-editor-row{gap:7px}}
+
+/* Personal vote remarks: two compact cards, full-sized text in a separate
+   dialog. A red overlay only signals unseen remarks from the other member. */
+.lore-comments{min-width:0;display:grid;gap:6px}
+.lore-comments-heading{font-size:.77rem;letter-spacing:.02em;color:#d4ccec;font-weight:650}
+.lore-comment-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.lore-comment-card{display:grid;gap:4px;align-content:start;min-width:0;border:1px solid #3c374f;border-radius:10px;padding:7px 8px;background:#11111b}
+.lore-comment-card.lore-comment-new{border-color:#e98a9e;background:#381d2a}
+.lore-comment-top{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:.81rem}
+.lore-comment-card[data-author=nico] .lore-comment-top strong{color:#c8b7f7}
+.lore-comment-card[data-author=ben] .lore-comment-top strong{color:#9edce4}
+.lore-comment-rating{white-space:nowrap;color:var(--muted);font-size:.72rem}
+#loreComments .lore-comment-preview{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:left;overflow-wrap:anywhere;white-space:pre-wrap;min-height:34px;min-width:0;width:100%;padding:0;border:0;border-radius:4px;background:none;color:#eee9f8;font-size:.78rem;line-height:1.35;box-shadow:none}
+#loreComments .lore-comment-preview.empty{color:#a7a1bb;font-style:italic}
+#loreComments .lore-comment-preview:disabled{opacity:.75;cursor:default}
+#loreComments .lore-comment-preview:not(:disabled):hover{color:#d8c6ff;background:#ffffff06}
+.lore-comment-previous{color:#b4a1bf;font-size:.69rem}
+.lore-comment-dialog{width:min(92vw,450px);max-height:88dvh;overflow:auto;padding:17px}
+.lore-comment-dialog form{display:grid;gap:10px}.lore-comment-dialog h2{margin:0;font-size:1.15rem}
+.lore-comment-dialog textarea{min-height:126px;margin:0;font-size:16px;resize:vertical}
+.lore-comment-full{white-space:pre-wrap;overflow-wrap:anywhere;max-height:52dvh;overflow:auto;margin:0;padding:12px;background:#11111b;border-radius:10px}
+.lore-comment-dialog .lore-error:empty{display:none}.lore-comment-dialog [hidden]{display:none}
+.lore-tile.lore-unread-comment::after{content:'';position:absolute;inset:2px;border-radius:inherit;pointer-events:none;z-index:2;background:radial-gradient(ellipse at 50% 45%,#da3851,#8f2438);opacity:.48;animation:none}
+.lore-tile.lore-unread-comment[data-type=characters]::after{clip-path:polygon(25% 1%,75% 1%,99% 50%,75% 99%,25% 99%,1% 50%)}
+.lore-tile.lore-unread-comment .lore-vote-count{color:#ffd2da;font-weight:650}
+@media(max-height:500px){#loreDetailFooter .lore-comments{gap:3px}.lore-comment-card{padding:4px 6px}#loreComments .lore-comment-preview{-webkit-line-clamp:1;min-height:22px}}

@@ -95,6 +95,35 @@ service cloud.firestore {
       allow create: if writer() && (member() || !exists(/databases/$(database)/documents/lore_ideas/$(request.resource.data.idea_id))) && validVote(request.resource.data,id) && request.resource.data.voter_id == request.auth.uid;
       allow update: if member() && validVote(request.resource.data,id) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating','vote_round']);
     }
+    // Comments belong to the author and their exact vote, not to the idea text.
+    function loreCommentVote(d) { return get(/databases/$(database)/documents/lore_votes/$(d.idea_id + '_' + role())).data; }
+    function validLoreComment(d,id) {
+      return d.keys().hasOnly(['idea_id','author_role','text','rev','vote_round','rating']) && loreId(d.idea_id) &&
+        d.author_role == role() && id == d.idea_id + '_' + role() && text(d.text,1000) && d.rev is int && d.rev >= 1 &&
+        d.vote_round is int && d.vote_round >= 0 && d.rating is int && d.rating >= 1 && d.rating <= 5 &&
+        loreIdea(d.idea_id).state == 'active' && loreRound(loreIdea(d.idea_id)) == d.vote_round &&
+        loreRound(loreCommentVote(d)) == d.vote_round && loreCommentVote(d).rating == d.rating;
+    }
+    match /lore_comments/{id} {
+      allow read: if member();
+      allow create: if member() && validLoreComment(request.resource.data,id) && request.resource.data.rev == 1;
+      allow update: if member() && validLoreComment(request.resource.data,id) && request.resource.data.rev == resource.data.rev + 1 &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','rev','vote_round','rating']);
+    }
+    function otherLoreRole() { return role() == 'nico' ? 'ben' : 'nico'; }
+    function otherLoreComment(d) { return get(/databases/$(database)/documents/lore_comments/$(d.idea_id + '_' + otherLoreRole())).data; }
+    function validLoreCommentRead(d,id) {
+      return d.keys().hasOnly(['idea_id','viewer_role','rev']) && loreId(d.idea_id) && d.viewer_role == role() &&
+        id == d.idea_id + '_' + role() && d.rev is int && d.rev >= 1 &&
+        loreIdea(d.idea_id).state != 'deleted' && otherLoreComment(d).text.size() > 0 && otherLoreComment(d).rev == d.rev;
+    }
+    match /lore_comment_reads/{id} {
+      allow get: if member() && id.matches('[0-9a-f-]{36}_' + role());
+      allow list: if member() && resource.data.viewer_role == role();
+      allow create: if member() && validLoreCommentRead(request.resource.data,id);
+      allow update: if member() && validLoreCommentRead(request.resource.data,id) && request.resource.data.rev > resource.data.rev &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rev']);
+    }
     function loreId(id) { return id is string && id.matches('[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}'); }
     function loreMapCategory(c) { return c in ['world','monsters','characters'] ? 'world' : c; }
     function validLoreParent(d,id) {

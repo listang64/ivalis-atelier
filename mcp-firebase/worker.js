@@ -13,7 +13,7 @@ const versions=['2026-07-28','2025-11-25','2025-06-18','2025-03-26'];
 const filter=(rows,a,keys)=>rows.filter(row=>keys.every(k=>a[k]===undefined||a[k]===row[k]));
 export async function callTool(name,a,agent){
  const {store,uid}=agent,grant={id:uid};
- const api=async(path,method='GET',body,id)=>{const reader=createAPI(store,{role:'nico',uid,release:async()=>'',...(id?{newId:()=>id}:{})});const r=await reader(path,{method,...(body===undefined?{}:{body:JSON.stringify(body)})});const value=await r.json();if(!r.ok)throw museErr(value.error,r.status);return value;};
+ const api=async(path,method='GET',body,id)=>{const reader=createAPI(store,{role:'nico',uid,includeComments:false,release:async()=>'',...(id?{newId:()=>id}:{})});const r=await reader(path,{method,...(body===undefined?{}:{body:JSON.stringify(body)})});const value=await r.json();if(!r.ok)throw museErr(value.error,r.status);return value;};
  const stable=async(name,id)=>museStableId(grant,name,id);
  if(name==='list_tasks')return filter(await api('/api/tasks'),a,['space','sector','owner','status','priority']);
  if(name==='create_task'){const id=await stable(name,a.request_id);return api('/api/tasks','POST',{description:'',space:'core',owner:'none',priority:'normal',status:'todo',due:'',link:'',...pick(a,museTaskFields)},id);}

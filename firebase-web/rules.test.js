@@ -90,3 +90,26 @@ test('place metadata is shared, boolean-only, and preserves votes under producti
  const edit=await call(a,path,'PUT',{title:'Place flag updated',details:'Text',rev:2,is_place:true});assert.equal(edit.status,200,await edit.clone().text());
  idea=(await (await call(c,'/api/lore')).json()).ideas.find(i=>i.id===id);assert.equal(idea.is_place,true);assert.equal(idea.vote_count,0);
 });
+
+test('private vote comments and unread receipts are role-bound in real rules',async()=>{
+ const p=await call(a,'/api/lore','POST',{category:'world',title:'Feedback',details:'',rating:4});assert.equal(p.status,201);const id=(await p.json()).id,path='/api/lore/'+id;
+ const comment={idea_id:id,author_role:'nico',text:'Good',rev:1,vote_round:0,rating:4},ref=doc(n,'lore_comments',id+'_nico');
+ await assertFails(setDoc(doc(b,'lore_comments',id+'_nico'),comment));
+ await assertFails(setDoc(doc(x,'lore_comments',id+'_nico'),comment));
+ await assertFails(setDoc(ref,{...comment,text:'x'.repeat(1001)}));
+ await assertFails(setDoc(ref,{...comment,rating:5}));
+ await assertFails(setDoc(doc(b,'lore_comments',id+'_ben'),{...comment,author_role:'ben'}));
+ let r=await call(a,path,'PATCH',{action:'comment',comment:'Good',comment_rev:0,vote_round:0,rating:4});assert.equal(r.status,200,await r.clone().text());
+ await assertSucceeds(getDoc(doc(b,'lore_comments',id+'_nico')));await assertFails(getDoc(doc(x,'lore_comments',id+'_nico')));await assertFails(getDoc(doc(anon,'lore_comments',id+'_nico')));
+ const find=async api=>(await (await call(api,'/api/lore')).json()).ideas.find(i=>i.id===id);
+ assert.equal((await find(c)).unread_comment,true);assert.equal((await find(a)).unread_comment,false);
+ await assertFails(setDoc(doc(b,'lore_comment_reads',id+'_nico'),{idea_id:id,viewer_role:'nico',rev:1}));
+ await assertFails(setDoc(doc(b,'lore_comment_reads',id+'_ben'),{idea_id:id,viewer_role:'ben',rev:2}));
+ r=await call(c,path,'PATCH',{action:'comment_seen',comment_rev:1});assert.equal(r.status,200,await r.clone().text());
+ assert.equal((await find(c)).unread_comment,false);await assertFails(getDoc(doc(n,'lore_comment_reads',id+'_ben')));
+ r=await call(a,path,'PATCH',{action:'comment',comment:'Update',comment_rev:1,vote_round:0,rating:4});assert.equal(r.status,200,await r.clone().text());
+ assert.equal((await find(c)).unread_comment,true);assert.equal((await find(c)).comments.nico.text,'Update');
+ await assertFails(setDoc(ref,{...comment,text:'Invalid revision',rev:4}));
+ r=await call(a,path,'PUT',{title:'Feedback changed',details:'',rev:1});assert.equal(r.status,200,await r.clone().text());
+ assert.equal((await find(c)).comments.nico.previous,true);await assertFails(setDoc(ref,{...comment,text:'Old version',rev:3}));
+});

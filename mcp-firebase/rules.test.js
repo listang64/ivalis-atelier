@@ -46,6 +46,15 @@ test('questions: key linked once by Nico, limited to his groups, never answers, 
  const done=await callTool('get_question_group',{id:g.id},linked);assert.equal(done.status,'completed');assert.deepEqual(done.questions.map(q=>q.answer),['Vive','Grande']);
  await assertFails(deleteDoc(ref));assert.equal((await callTool('create_question_group',p,linked)).created,false);
 });
+
+test('MCP vote comment records and personal unread receipts remain inaccessible',async()=>{
+ await assertFails(getDocs(collection(m,'lore_comments')));
+ await assertFails(getDocs(collection(m,'lore_comment_reads')));
+ const rows=await callTool('list_lore',{},muse);assert.ok(Array.isArray(rows)||Array.isArray(rows.ideas));
+ const list=Array.isArray(rows)?rows:rows.ideas;
+ assert.ok(list.every(r=>!Object.hasOwn(r,'comments')&&!Object.hasOwn(r,'unread_comment')));
+});
+
 test('revoked key immediately loses all data access',async()=>{await assertSucceeds(updateDoc(doc(n,'mcp_keys','muse-uid'),{active:false}));await assertFails(getDocs(collection(m,'tasks')));await assertFails(setDoc(doc(m,'patch_notes','669'),{version:669,date:'2026-12-27',title:'Test',changes:['Test']}));await assertFails(getDoc(doc(m,'reports','muse_2026-12-27')));await assertFails(updateDoc(doc(n,'mcp_keys','muse-uid'),{active:true}));});
 await test.after(async()=>await env.cleanup());
 
