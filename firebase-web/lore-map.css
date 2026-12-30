@@ -492,3 +492,10 @@ html.atelier-ipad.lore-fullscreen-active,html.atelier-ipad.lore-fullscreen-activ
 @media(max-width:849px){
  #loreTree.lore-fullscreen.lore-bottom-controls .lore-map-navigation .lore-type-filters{margin-left:-41px;width:calc(100% + 41px);max-width:calc(100% + 41px);justify-content:center;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 }
+
+/* On iPad the controls sit away from the central home gesture area.
+   Keep the single-row bar flush to the screen, including standalone Safari. */
+html.atelier-ipad #loreTree.lore-fullscreen.lore-bottom-controls .lore-map-navigation{
+ padding-bottom:0;
+ background:#14111e;
+}
