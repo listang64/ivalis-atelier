@@ -69,7 +69,7 @@ export function loreImageHandler({authorize=resolveImageMember,fetcher=(...args)
    stage='Lecture de la configuration';const c=await getConfig(store,env);must(c,'Cloudinary doit être connecté une première fois par Nico.',428);
    if(request.method==='GET'){
     // The current version in the address avoids serving a replaced image from a cache.
-    const version=await raceVersion(c,id,fetcher);must(version!==null,'Aucune image pour cette race.',404);
+    const version=await raceVersion(c,id,fetcher);if(version===null)return new Response(null,{status:204,headers});
     const res=await downloadPath(c,'c_limit,w_1024,h_1024/v'+version+'/'+pid+'.webp',fetcher);return new Response(res.body,{headers:{...headers,'Content-Type':res.headers.get('Content-Type')}});
    }
    if(request.method==='DELETE'){const r=await cloudPost(c,'destroy',{public_id:pid,type:'authenticated',invalidate:'true'},null,fetcher);must(['ok','not found'].includes(r.result),'Cloudinary n’a pas confirmé la suppression.',502);return reply({removed:true});}

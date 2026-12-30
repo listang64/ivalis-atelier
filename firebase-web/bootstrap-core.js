@@ -1,5 +1,5 @@
 import {createAPI} from './api.js';
-import {store,auth,connectGoogle,logout,observe,resolveRole,watchLoreChanges} from './store.js';
+import {store,auth,connectGoogle,logout,observe,resolveRole,onChange} from './store.js';
 import {renderPatchNotes} from '../patch-notes.mjs';
 import {installMuseUI} from './muse-ui.js';
 export function start(loadModules){
@@ -12,7 +12,7 @@ export function start(loadModules){
   if(launching||launched){if(launchUid!==user.uid){root.hidden=true;gate.hidden=false;location.reload();}return;}launching=true;launchUid=user.uid;sign.hidden=true;ask.hidden=true;status.textContent='Vérification des droits…';
   try{const role=await resolveRole(user);if(auth.currentUser?.uid!==user.uid)return;
    const release=async()=>{const r=await nativeFetch(new URL('release.json',base),{cache:'no-store'});return (await r.json()).release;};
-   const api=createAPI(store,{role,uid:user.uid,release});window.fetch=async(url,options)=>{if(typeof url==='string'&&url.startsWith('/api/lore-image/')){const active=auth.currentUser;if(!active||active.uid!==user.uid)return Response.json({error:'Reconnecte-toi.'},{status:401});const token=await active.getIdToken();const h=new Headers(options?.headers);h.set('Authorization','Bearer '+token);return nativeFetch('https://ivalis-atelier-mcp.listang8864.workers.dev'+url,{...options,headers:h,cache:'no-store'});}return typeof url==='string'&&url.startsWith('/api/')?api(url,options):nativeFetch(url,options);};
+   const api=createAPI(store,{role,uid:user.uid,release});window.fetch=async(url,options)=>{if(typeof url==='string'&&url.startsWith('/api/lore-image/')){const active=auth.currentUser;if(!active||active.uid!==user.uid)return Response.json({error:'Reconnecte-toi.'},{status:401});const token=await active.getIdToken();const h=new Headers(options?.headers);h.set('Authorization','Bearer '+token);const res=await nativeFetch('https://ivalis-atelier-mcp.listang8864.workers.dev'+url,{...options,headers:h,cache:'no-store'});const idea=/^\/api\/lore-image\/([0-9a-f-]{36})(?:\?|$)/.exec(url)?.[1];if(idea&&(options?.method??'GET')!=='GET')await store.sync('lore_ideas',idea).catch(()=>{});return res;}return typeof url==='string'&&url.startsWith('/api/')?api(url,options):nativeFetch(url,options);};
    document.getElementById('accessIdentity').textContent=role==='nico'?'Nico':'Ben';gate.hidden=true;root.hidden=false;
    // The patch history is not part of the authorization check. Retrieve it
    // only when the visitor opens the patch tab, without blocking the board.
@@ -25,17 +25,12 @@ export function start(loadModules){
     finally{patchLoading=false;}
    };
    window.addEventListener('hashchange',()=>void loadPatches());void loadPatches();
+   // Every change pushed by Firestore reaches the visible tab; nothing polls.
+   onChange(c=>window.dispatchEvent(Object.assign(new Event('ivalis-data-changed'),{collection:c})));
    await loadModules();if(auth.currentUser?.uid!==user.uid)return;launched=true;
-   let stopLoreWatch=null;
-   const updateLoreWatch=()=>{const should=auth.currentUser?.uid===user.uid&&location.hash==='#lore'&&!document.hidden;
-    if(should&&!stopLoreWatch)stopLoreWatch=watchLoreChanges(role,()=>window.dispatchEvent(new Event('ivalis-lore-changed')));
-    else if(!should&&stopLoreWatch){stopLoreWatch();stopLoreWatch=null;}
-   };
-   window.addEventListener('hashchange',updateLoreWatch);document.addEventListener('visibilitychange',updateLoreWatch);
-   window.addEventListener('pagehide',()=>{stopLoreWatch?.();stopLoreWatch=null;});updateLoreWatch();
    // The AI connector configuration is independent of opening the board.
    void (async()=>{try{const m=await nativeFetch(new URL('mcp-endpoint.json',base),{cache:'no-store'});if(m.ok&&auth.currentUser?.uid===user.uid)installMuseUI(role,(await m.json()).endpoint);}catch{}})();
-  }catch(e){status.textContent=e.message||'Impossible de vérifier l’accès. Réessaie.';gate.hidden=false;root.hidden=true;ask.hidden=false;sign.hidden=true;}
+  }catch(e){status.textContent=e.code==='resource-exhausted'?'La limite gratuite quotidienne de Firebase est atteinte. L’Atelier sera de nouveau accessible demain matin.':e.message||'Impossible de vérifier l’accès. Réessaie.';gate.hidden=false;root.hidden=true;ask.hidden=false;sign.hidden=true;}
   finally{launching=false;}
  });
 }

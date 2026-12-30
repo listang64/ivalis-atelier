@@ -7,7 +7,7 @@ import {registerHooks} from 'node:module';
 const fake={};
 globalThis.__ivalisBootTest=fake;
 const mocks={
- './store.js':"const f=globalThis.__ivalisBootTest;export const store={list:(...a)=>f.list(...a)},auth=f.auth={currentUser:null},resolveRole=(u)=>f.resolveRole(u),observe=(fn)=>{f.observe=fn;},connectGoogle=async()=>{},logout=async()=>{},watchLoreChanges=(role,notify)=>f.watch(role,notify);",
+ './store.js':"const f=globalThis.__ivalisBootTest;export const store={list:(...a)=>f.list(...a)},auth=f.auth={currentUser:null},resolveRole=(u)=>f.resolveRole(u),observe=(fn)=>{f.observe=fn;},connectGoogle=async()=>{},logout=async()=>{},onChange=fn=>{f.changed=fn;};",
  './muse-ui.js':"export function installMuseUI(){}"
 };
 const hook=registerHooks({resolve(specifier,context,next){
@@ -28,9 +28,8 @@ function setup(){
  globalThis.window={fetch:async()=>({ok:false}),addEventListener:add,dispatchEvent:event=>{for(const fn of eventListeners.get(event.type)??[])fn(event);}};
  const user={uid:'test-user'},rights=defer(),patches=defer(),reads=[];
  fake.auth.currentUser=user;fake.resolveRole=()=>rights.promise;fake.list=c=>{reads.push(c);return patches.promise;};
- const watches=[];fake.watch=(role,notify)=>{const w={role,notify,stopped:false};watches.push(w);return ()=>{w.stopped=true;};};
  let modules=0;start(async()=>{modules++;});
- return {get,rights,patches,reads,user,watches,modules:()=>modules,route:hash=>{location.hash=hash;for(const fn of eventListeners.get('hashchange')??[])fn();},visibility:hidden=>{document.hidden=hidden;for(const fn of eventListeners.get('visibilitychange')??[])fn();}};
+ return {get,rights,patches,reads,user,add,modules:()=>modules,route:hash=>{location.hash=hash;for(const fn of eventListeners.get('hashchange')??[])fn();},visibility:hidden=>{document.hidden=hidden;for(const fn of eventListeners.get('visibilitychange')??[])fn();}};
 }
 test('startup checks access first, opens board without downloading patch history',async()=>{
  const app=setup(),opening=fake.observe(app.user);
@@ -60,9 +59,7 @@ test('extra header inset is exclusive to iPadOS, including desktop-mode Safari',
  assert.equal(isIPadDevice({userAgent:'Android',platform:'Linux armv8',maxTouchPoints:5}),false);
 });
 
-test('live Lore subscription starts only on the visible authorized Lore tab and stops on departure',async()=>{
- const app=setup(),opening=fake.observe(app.user);app.rights.resolve('ben');await opening;
- assert.equal(app.watches.length,0);app.route('#lore');assert.equal(app.watches.length,1);assert.equal(app.watches[0].role,'ben');
- app.visibility(true);assert.equal(app.watches[0].stopped,true);app.visibility(false);
- assert.equal(app.watches.length,2);app.route('#board');assert.equal(app.watches[1].stopped,true);
+test('a change pushed by Firestore is announced to the open tabs with its collection',async()=>{
+ const app=setup(),opening=fake.observe(app.user),seen=[];app.add('ivalis-data-changed',e=>seen.push(e.collection));
+ app.rights.resolve('ben');await opening;fake.changed('lore_ideas');fake.changed('tasks');assert.deepEqual(seen,['lore_ideas','tasks']);
 });

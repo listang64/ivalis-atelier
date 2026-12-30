@@ -84,7 +84,7 @@ test('replacement removes the old file; provider failures retain the exact clean
 
 test('race reference image: one private slot per race and sex, replaced in place, removed on demand',async()=>{
  const png=new Uint8Array([255,216,255,...Array(20).fill(0)]),slot='ivalis-atelier/races/vargen_femelle',since=cloudCalls.length,sent=()=>cloudCalls.slice(since);
- raceImageVersion=null;assert.equal((await call('race/vargen_femelle')).status,404);
+ raceImageVersion=null;const none=await call('race/vargen_femelle');assert.equal(none.status,204);assert.ok(none.headers.get('Access-Control-Allow-Origin'));
  assert.equal((await call('race/elfe_male','POST',png)).status,404);assert.equal((await call('race/vargen_femelle','POST',png,false)).status,403);
  assert.equal((await call('race/vargen_femelle','POST',new Uint8Array([60,115,118,103]))).status,400);
  assert.equal(sent().filter(x=>x.options?.method==='POST').length,0);
@@ -98,5 +98,5 @@ test('race reference image: one private slot per race and sex, replaced in place
 });
 test('the image server accepts exactly the race profiles offered by the Atelier',async()=>{
  const {loreRaceProfiles}=await import('../firebase-web/lore-prompt.js');raceImageVersion=null;
- for(const p of loreRaceProfiles)assert.equal((await (await call('race/'+p.id)).json()).error,'Aucune image pour cette race.');
+ for(const p of loreRaceProfiles)assert.equal((await call('race/'+p.id)).status,204);
 });
