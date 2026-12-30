@@ -1,5 +1,6 @@
 // Storage categories stay unchanged so existing ideas, links, votes and MCP
 // clients keep their identity. The three world types share one visible map.
+export const capitalizeLoreTitle=value=>String(value??'').replace(/^([^\p{L}]*)(\p{L})/u,(_,prefix,letter)=>prefix+letter.toLocaleUpperCase('fr-FR'));
 export const worldTypes=['world','monsters','characters'];
 export const loreGroup=kind=>worldTypes.includes(kind)?'world':kind;
 export const sameLoreGroup=(a,b)=>loreGroup(a)===loreGroup(b);

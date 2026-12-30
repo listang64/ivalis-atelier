@@ -220,3 +220,20 @@ test('unread idea is personal, exact round, cleared by opening not by a global r
  assert.equal((await read(n)).unread_idea,false);assert.equal((await read(b)).unread_idea,true);
  const muse=createAPI(store,{role:'nico',uid:'muse',includeComments:false,release:async()=>''});assert.equal((await seen(muse,3)).status,404);assert.equal((await read(muse)).unread_idea,undefined);
 });
+
+test('lore titles capitalize the first letter without changing the rest or disturbing old votes',async()=>{
+ const p=await call(n,'/api/lore','POST',{category:'world',title:'éclat de Khatarn',details:'',rating:5}),id=(await p.json()).id,path='/api/lore/'+id;
+ assert.equal((await get(n,path)).idea.title,'Éclat de Khatarn');
+ await call(b,path,'PATCH',{action:'vote',rating:3});
+ let updated=await call(n,path,'PUT',{title:'étude de Khatarn',details:'',rev:1});
+ assert.equal((await updated.json()).votes_reset,true);
+ assert.equal((await get(n,path)).idea.title,'Étude de Khatarn');
+ // Simulate historical lowercase data; displaying or saving unchanged
+ // title capitalization must not rewrite this historical record or reset votes.
+ const old=map.get('lore_ideas/'+id);map.set('lore_ideas/'+id,{...old,title:'étude de Khatarn'});
+ await call(n,path,'PATCH',{action:'vote',rating:4,vote_round:1});
+ updated=await call(n,path,'PUT',{title:'Étude de Khatarn',details:'',rev:2,space_extra:true});
+ const result=await updated.json();assert.equal(result.votes_reset,false);assert.equal(result.changed,true);
+ assert.equal((await get(n,path)).idea.title,'étude de Khatarn');
+ assert.equal((await get(n,path)).idea.own_rating,4);
+});
