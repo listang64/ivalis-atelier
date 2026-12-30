@@ -332,3 +332,11 @@ test('empty legacy bullet markers are editable empty rows without rewriting uned
  assert.deepEqual(loreRows(structured).map(r=>r.text),['','Groupe','Texte']);
  assert.equal(serializeLoreRows(loreRows(structured)),loreFormatMarker+'## Groupe\n• Texte');
 });
+
+test('Lore average displays the next whole number without changing ratings or ordering',async()=>{
+ const {displayedLoreScore}=await import('./lore-map.js');
+ for(const [average,expected] of [[1,'1'],[1.5,'2'],[2.5,'3'],[3.5,'4'],[4.5,'5'],[5,'5']]){
+  const idea={average,vote_count:2};assert.equal(displayedLoreScore(idea),expected);assert.equal(idea.average,average);
+ }
+ assert.equal(displayedLoreScore({average:0,vote_count:0}),'—');
+});
