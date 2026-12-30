@@ -33,96 +33,111 @@ export function createLoreEditor({form,field,dialog}){
  const headingDialog=el('dialog','lore-heading-dialog');headingDialog.id='loreHeadingDialog';headingDialog.setAttribute('aria-labelledby','loreHeadingDialogTitle');
  const headingForm=el('form'),headingTitle=el('h2',null,'Ajouter un en-tête'),headingLabel=el('label',null,'Titre de l’en-tête'),headingInput=el('input'),controls=el('div','actions'),save=el('button','primary','Ajouter'),remove=button('Supprimer',()=>removeHeading(),'lore-heading-remove'),cancel=button('Annuler',()=>headingDialog.close());
  headingTitle.id='loreHeadingDialogTitle';headingInput.id='loreHeadingInput';headingInput.type='text';headingInput.maxLength=100;headingInput.required=true;headingInput.autocomplete='off';headingInput.autocapitalize='sentences';headingInput.enterKeyHint='done';headingLabel.append(headingInput);save.type='submit';controls.append(remove,cancel,save);headingForm.append(headingTitle,headingLabel,controls);headingDialog.append(headingForm);doc.body.append(headingDialog);
- let seq=0,rows=[],initial='',initialCanonical='',lastId=null,editTarget=null,insertTarget=null,insertPos=0;
- const row=(kind='bullet',text='',normalize=true)=>({kind,text:normalize?capitalizeLoreBullet(text):text,id:++seq});
- const setBullet=(r,text)=>{r.text=capitalizeLoreBullet(text);};
- const index=id=>rows.findIndex(x=>x.id===id);
- function pad(){
-  if(!rows.length)rows.push(row());
-  // A heading's visual blank line is independent of the stored bullet rows.
-  // The blank area can be clicked to insert text before the heading.
-  if(rows.at(-1)?.kind==='heading')rows.push(row());
+ // One editing host, rather than a textarea per row, gives the browser a
+ // native selection across all bullets and headings (including touch handles).
+ list.contentEditable='true';list.setAttribute('role','textbox');list.setAttribute('aria-multiline','true');list.setAttribute('autocapitalize','sentences');list.setAttribute('spellcheck','true');list.tabIndex=0;
+ let rows=[],initial='',initialCanonical='',editTarget=null,insertTarget=null,remembered=null,composing=false,undo=[],redo=[],pendingUndo=null;
+ const row=(kind='bullet',text='')=>({kind,text});
+ function pad(){if(!rows.length)rows.push(row());if(rows.at(-1)?.kind==='heading')rows.push(row());}
+ function sync(){const formatted=serializeLoreRows(rows);field.value=formatted===initialCanonical?initial:formatted;}
+ function position(node,offset){
+  if(node===list){const i=Math.min(offset,rows.length-1);return {i,p:offset>=rows.length?rows[i].text.length:0};}
+  const elem=node?.nodeType===1?node:node?.parentElement,block=elem?.closest('[data-lore-row]');
+  if(!block||block.parentElement!==list)return null;
+  const i=Number(block.dataset.loreRow),range=doc.createRange();range.selectNodeContents(block);
+  try{range.setEnd(node,offset);}catch{return null;}
+  return {i,p:Math.min(block.textContent.length,range.toString().length)};
  }
- function removeEmptyBeforeHeadings(){
-  let nextIsHeading=false;const kept=[];for(let i=rows.length-1;i>=0;i--){const r=rows[i];if(r.kind==='heading'){nextIsHeading=true;kept.push(r);}else if(r.text.trim()){nextIsHeading=false;kept.push(r);}else if(!nextIsHeading)kept.push(r);}rows=kept.reverse();
+ function selection(){
+  const s=doc.getSelection();if(!s?.rangeCount||!list.contains(s.anchorNode)||!list.contains(s.focusNode))return null;
+  const r=s.getRangeAt(0),start=position(r.startContainer,r.startOffset),end=position(r.endContainer,r.endOffset);
+  return start&&end?{start,end,collapsed:r.collapsed}:null;
  }
- function fit(t){t.style.height='auto';t.style.height=Math.max(26,t.scrollHeight)+'px';}
- function sync(){
-  const formatted=serializeLoreRows(rows);
-  // Opening a legacy idea or saving only its metadata must not rewrite its
-  // existing description or reset anybody's vote.
-  field.value=formatted===initialCanonical?initial:formatted;
+ function focus(pos){
+  if(!pos)return;
+  list.focus({preventScroll:true});const i=Math.max(0,Math.min(rows.length-1,pos.i)),block=list.children[i];
+  if(!block)return;
+  const s=doc.getSelection(),r=doc.createRange(),text=block.firstChild;
+  if(text?.nodeType===3)r.setStart(text,Math.min(pos.p,text.length));else r.setStart(block,0);
+  r.collapse(true);s.removeAllRanges();s.addRange(r);remembered=selection();block.scrollIntoView({block:'nearest'});
  }
- function focus(id,pos=0){
-  const t=list.querySelector('textarea[data-row="'+id+'"]');
-  if(t){lastId=id;t.focus({preventScroll:true});t.setSelectionRange(pos,pos);fit(t);t.scrollIntoView({block:'nearest'});}
+ function render(pos){
+  pad();const fragment=doc.createDocumentFragment();
+  for(let i=0;i<rows.length;i++){const r=rows[i],block=el('div','lore-edit-block '+(r.kind==='heading'?'lore-edit-heading':'lore-edit-bullet'));block.dataset.loreRow=String(i);block.dataset.kind=r.kind;if(r.text)block.textContent=r.text;else block.append(doc.createElement('br'));fragment.append(block);}
+  list.replaceChildren(fragment);sync();if(pos)focus(pos);
  }
- function render(id=null,pos=0){
-  pad();const items=rows.map((r,i)=>{
-   const wrap=el('div','lore-editor-row '+(r.kind==='heading'?'lore-editor-heading-row':'lore-editor-bullet-row'));
-   if(r.kind==='heading'){
-    const spacer=button('',()=>{const before=row();rows.splice(index(r.id),0,before);render(before.id,0);},'lore-heading-spacer');
-    spacer.setAttribute('aria-label','Écrire au-dessus de '+r.text);spacer.title='Écrire au-dessus de cet en-tête';
-    const b=button(r.text,()=>openHeading(r.id),'lore-text-heading');b.title='Modifier ou supprimer cet en-tête';b.dataset.heading=r.id;wrap.append(spacer,b);return wrap;
-   }
-   const dot=el('span','lore-editor-dot','•');dot.setAttribute('aria-hidden','true');
-   const t=el('textarea','lore-editor-line');t.rows=1;t.dataset.row=r.id;t.value=r.text;t.setAttribute('aria-label','Ligne de texte '+(i+1));t.enterKeyHint='enter';t.autocapitalize='sentences';
-   t.addEventListener('focus',()=>{lastId=r.id;fit(t);});
-   function updateLine(){
-    if(t.value.includes('\n')){const parts=t.value.split('\n'),at=index(r.id);setBullet(r,parts.shift());const next=parts.map(x=>row('bullet',x.replace(prefix,'')));rows.splice(at+1,0,...next);render(next.at(-1).id,next.at(-1).text.length);}
-    else{const original=t.value,start=t.selectionStart,end=t.selectionEnd;setBullet(r,original);if(r.text!==original){const first=original.search(/\p{L}/u),delta=r.text.length-original.length;t.value=r.text;t.setSelectionRange(start+(start>first?delta:0),end+(end>first?delta:0));}fit(t);sync();}
-   }
-   t.addEventListener('input',e=>{if(!e.isComposing)updateLine();});t.addEventListener('compositionend',updateLine);
-   const split=()=>{const at=index(r.id),start=t.selectionStart,end=t.selectionEnd;const next=row('bullet',t.value.slice(end));setBullet(r,t.value.slice(0,start));rows.splice(at+1,0,next);render(next.id,0);};
-   const backward=()=>{
-    if(t.selectionStart!==0||t.selectionEnd!==0)return false;
-    const at=index(r.id),prev=rows[at-1];
-    if(prev?.kind==='bullet'){const pos=prev.text.length;setBullet(prev,prev.text+r.text);rows.splice(at,1);render(prev.id,pos);return true;}
-    if(!r.text.trim()&&rows.length>1){
-     rows.splice(at,1);pad();const next=rows.slice(at).find(x=>x.kind==='bullet')??rows.slice(0,at).reverse().find(x=>x.kind==='bullet');
-     render(next?.id??null,next&&rows.indexOf(next)<at?next.text.length:0);return true;
-    }
-    return false;
-   };
-   t.addEventListener('beforeinput',e=>{
-    if(e.isComposing||!e.cancelable)return;
-    if(['insertLineBreak','insertParagraph'].includes(e.inputType)){e.preventDefault();split();}
-    else if(e.inputType==='deleteContentBackward'&&backward())e.preventDefault();
-   });
-   t.addEventListener('keydown',e=>{
-    if(e.isComposing)return;
-    const at=index(r.id),start=t.selectionStart,end=t.selectionEnd;
-    if(e.key==='Enter'){e.preventDefault();split();return;}
-    if(e.key==='Backspace'&&backward()){e.preventDefault();return;}
-    if(e.key==='Delete'&&start===r.text.length&&end===start&&rows[at+1]?.kind==='bullet'){e.preventDefault();setBullet(r,r.text+rows[at+1].text);rows.splice(at+1,1);render(r.id,start);return;}
-    if(e.key==='ArrowUp'&&start===0&&end===0&&rows[at-1]?.kind==='bullet'){e.preventDefault();focus(rows[at-1].id,rows[at-1].text.length);}
-    if(e.key==='ArrowDown'&&start===r.text.length&&end===start&&rows[at+1]?.kind==='bullet'){e.preventDefault();focus(rows[at+1].id,0);}
-   });
-   t.addEventListener('paste',e=>{
-    const clip=e.clipboardData?.getData('text/plain');if(!clip||!/[\r\n]/.test(clip))return;
-    e.preventDefault();const at=index(r.id),before=t.value.slice(0,t.selectionStart),after=t.value.slice(t.selectionEnd);
-    const parsed=loreRows(clip.replace(/\r\n?/g,'\n'),{paste:true}).map(x=>row(x.kind,x.text,false));
-    const splice=[];if(parsed[0]?.kind==='bullet'){setBullet(r,before+parsed.shift().text);splice.push(r);}else{setBullet(r,before);splice.push(r);}
-    for(const entry of parsed)entry.text=capitalizeLoreBullet(entry.text);
-    splice.push(...parsed);
-    if(splice.at(-1).kind==='bullet')setBullet(splice.at(-1),splice.at(-1).text+after);else splice.push(row('bullet',after));
-    rows.splice(at,1,...splice);const last=splice.at(-1);render(last.id,Math.max(0,last.text.length-after.length));
-   });
-   wrap.append(dot,t);return wrap;
-  });
-  list.replaceChildren(...items);for(const t of list.querySelectorAll('textarea'))fit(t);
-  sync();if(id!==null)focus(id,pos);
+ function snapshot(){return {rows:rows.map(r=>({...r})),pos:selection()?.start??remembered?.start??{i:0,p:0}};}
+ function remember(){undo.push(snapshot());if(undo.length>30)undo.shift();redo=[];}
+ function history(back){const from=back?undo:redo,to=back?redo:undo;if(!from.length)return;to.push(snapshot());const state=from.pop();rows=state.rows;render(state.pos);}
+ doc.addEventListener('selectionchange',()=>{const s=selection();if(s)remembered=s;});
+ function replaceSelection(sel,inserted,record=true){
+  if(!sel)return;
+  if(record)remember();
+  const {start:a,end:b}=sel,first=rows[a.i],last=rows[b.i],left=first.text.slice(0,a.p),right=last.text.slice(b.p);
+  const piece=inserted.map(r=>({...r}));
+  if(!piece.length)piece.push(row(left?first.kind:right?last.kind:'bullet',''));
+  if(piece[0].kind==='heading'&&left)piece.unshift(row(first.kind,left));
+  else {piece[0].text=left+piece[0].text;if(left)piece[0].kind=first.kind;}
+  if(piece.at(-1).kind==='heading'&&right)piece.push(row(last.kind,right));
+  else piece.at(-1).text+=right;
+  for(const p of piece)p.text=capitalizeLoreBullet(p.text);
+  const tail=piece.at(-1),caret={i:a.i+piece.length-1,p:Math.max(0,tail.text.length-right.length)};
+  rows.splice(a.i,b.i-a.i+1,...piece);render(caret);
  }
- function openHeading(id=null){
-  editTarget=id;
-  const r=id?rows[index(id)]:null,active=list.querySelector('textarea[data-row="'+lastId+'"]');
-  insertTarget=active?lastId:rows.find(x=>x.kind==='bullet')?.id;
-  insertPos=active?.selectionStart??rows[index(insertTarget)]?.text.length??0;
+ function split(sel){if(!sel)return;const first=rows[sel.start.i];if(sel.collapsed&&first.kind==='heading'&&sel.start.p===0){remember();rows.splice(sel.start.i,0,row());render({i:sel.start.i,p:0});return;}replaceSelection(sel,[row(first.kind),row()]);}
+ function mergeAtBoundary(sel,back){
+  if(!sel)return false;
+  if(!sel.collapsed){replaceSelection(sel,[]);return true;}
+  const {i,p}=sel.start,r=rows[i];
+  if(back&&p===0&&i>0){const prev=rows[i-1];if(prev.kind==='heading'&&r.text){focus({i:i-1,p:prev.text.length});return true;}if(!r.text&&prev.kind==='heading'){remember();rows.splice(i,1);render({i:i-1,p:prev.text.length});return true;}replaceSelection({start:{i:i-1,p:prev.text.length},end:{i,p:0}},[]);return true;}
+  if(!back&&p===r.text.length&&i<rows.length-1){const next=rows[i+1];if(next.kind==='heading'){focus({i:i+1,p:0});return true;}replaceSelection({start:{i,p},end:{i:i+1,p:0}},[]);return true;}
+  return false;
+ }
+ function readDOM(){
+  const old=rows,sel=selection(),next=[];
+  for(const node of list.childNodes){if(node.nodeType===3){if(node.textContent)next.push(row('bullet',node.textContent));continue;}if(node.nodeType!==1)continue;const kind=node.dataset.kind==='heading'?'heading':'bullet';const parts=(node.innerText??node.textContent??'').replace(/\r/g,'').split('\n');if(parts.length>1&&parts.at(-1)==='')parts.pop();for(let j=0;j<parts.length;j++)next.push(row(j===0?kind:'bullet',parts[j]));}
+  if(!next.length)next.push(row());
+  // Normalize only changed rows; simply reopening an old idea never rewrites it.
+  let adjusted=false;for(let i=0;i<next.length;i++){const r=next[i];if(old[i]?.kind===r.kind&&old[i]?.text===r.text)continue;const normalized=capitalizeLoreBullet(r.text);if(normalized!==r.text){r.text=normalized;adjusted=true;}}
+  rows=next;const malformed=list.children.length!==rows.length||[...list.children].some((n,i)=>n.dataset.loreRow!==String(i)||n.dataset.kind!==rows[i]?.kind);
+  if(adjusted||malformed){const p=sel?.start??{i:rows.length-1,p:rows.at(-1).text.length};render({i:p.i,p:Math.min(p.p,rows[Math.min(p.i,rows.length-1)].text.length)});}else sync();
+ }
+ list.addEventListener('compositionstart',()=>{composing=true;pendingUndo=snapshot();});
+ list.addEventListener('compositionend',()=>{composing=false;if(pendingUndo){undo.push(pendingUndo);if(undo.length>30)undo.shift();redo=[];pendingUndo=null;}readDOM();});
+ list.addEventListener('beforeinput',e=>{
+  if(composing||e.isComposing)return;const sel=selection();
+  if(!e.cancelable){pendingUndo=snapshot();return;}
+  if(e.inputType==='historyUndo'||e.inputType==='historyRedo'){e.preventDefault();history(e.inputType==='historyUndo');return;}
+  if(e.inputType==='insertParagraph'||e.inputType==='insertLineBreak'){e.preventDefault();split(sel);return;}
+  if(e.inputType.startsWith('delete')&&mergeAtBoundary(sel,e.inputType.includes('Backward'))){e.preventDefault();return;}
+  if(sel&&!sel.collapsed&&sel.start.i!==sel.end.i&&e.inputType==='insertText'&&typeof e.data==='string'){e.preventDefault();replaceSelection(sel,[row(rows[sel.start.i].kind,e.data)]);return;}
+  pendingUndo=snapshot();
+ });
+ list.addEventListener('input',()=>{if(composing)return;if(pendingUndo){undo.push(pendingUndo);if(undo.length>30)undo.shift();redo=[];pendingUndo=null;}readDOM();});
+ list.addEventListener('keydown',e=>{
+  if(e.isComposing||composing)return;const sel=selection();
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();const range=doc.createRange();range.selectNodeContents(list);const s=doc.getSelection();s.removeAllRanges();s.addRange(range);return;}
+  if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();history(e.key.toLowerCase()==='z'&&!e.shiftKey);return;}
+  if(e.key==='Enter'){e.preventDefault();split(sel);}
+  if((e.key==='Backspace'||e.key==='Delete')&&mergeAtBoundary(sel,e.key==='Backspace'))e.preventDefault();
+ });
+ list.addEventListener('paste',e=>{const sel=selection(),clip=e.clipboardData?.getData('text/plain');if(!sel||clip==null)return;e.preventDefault();const parsed=loreRows(clip.replace(/\r\n?/g,'\n'),{paste:true}).map(r=>row(r.kind,r.text));replaceSelection(sel,parsed);});
+ list.addEventListener('dragover',e=>e.preventDefault());list.addEventListener('drop',e=>e.preventDefault());
+ function selectedText(sel){
+  const {start:a,end:b}=sel;return rows.slice(a.i,b.i+1).map((r,j)=>{const i=a.i+j,start=i===a.i?a.p:0,end=i===b.i?b.p:r.text.length,text=r.text.slice(start,end);return a.i!==b.i&&start===0&&text?(r.kind==='heading'?'## ':'• ')+text:text;}).join('\n');
+ }
+ for(const kind of ['copy','cut'])list.addEventListener(kind,e=>{const sel=selection();if(!sel||sel.collapsed||!e.clipboardData)return;e.preventDefault();e.clipboardData.setData('text/plain',selectedText(sel));if(kind==='cut')replaceSelection(sel,[]);});
+ // A heading is still a capsule, with the original dialog offered by the
+ // toolbar (cursor inside a heading) or double click on the capsule.
+ add.addEventListener('pointerdown',()=>{remembered=selection()??remembered;});
+ list.addEventListener('dblclick',e=>{const block=e.target.closest?.('[data-kind="heading"]');if(block){e.preventDefault();openHeading(Number(block.dataset.loreRow));}});
+ function openHeading(i=null){
+  const sel=selection()??remembered,at=i??sel?.start.i??rows.length-1;
+  editTarget=rows[at]?.kind==='heading'?at:null;insertTarget=sel?.start??{i:at,p:rows[at]?.text.length??0};
+  const r=editTarget!==null?rows[editTarget]:null;
   headingTitle.textContent=r?'Modifier l’en-tête':'Ajouter un en-tête';headingInput.value=r?.text??'';save.textContent=r?'Enregistrer':'Ajouter';remove.hidden=!r;headingDialog.returnValue='';headingDialog.showModal();headingInput.focus();headingInput.select();
  }
- function removeHeading(){
-  const at=index(editTarget);if(at<0)return;rows.splice(at,1);headingDialog.close();pad();const next=rows.slice(at).find(x=>x.kind==='bullet')??rows.find(x=>x.kind==='bullet');render(next?.id??null);
- }
+ function removeHeading(){if(editTarget===null)return;remember();const i=editTarget;rows.splice(i,1);headingDialog.close();pad();render({i:Math.min(i,rows.length-1),p:0});}
  function capitalizeHeadingInput(){
   const original=headingInput.value,next=capitalizeLoreBullet(original);if(original===next)return;
   const start=headingInput.selectionStart,end=headingInput.selectionEnd,first=original.search(/\p{L}/u),delta=next.length-original.length;
@@ -132,13 +147,13 @@ export function createLoreEditor({form,field,dialog}){
  headingInput.addEventListener('compositionend',capitalizeHeadingInput);
  headingForm.onsubmit=e=>{
   e.preventDefault();const text=capitalizeLoreBullet(headingInput.value.trim());if(!text){headingInput.value='';headingInput.reportValidity();return;}
-  if(editTarget!==null){const r=rows[index(editTarget)];if(r)r.text=text;headingDialog.close();render();return;}
-  const at=index(insertTarget),r=rows[at],heading=row('heading',text),next=row('bullet',r?.text.slice(insertPos)??'');
-  if(r){setBullet(r,r.text.slice(0,insertPos));if(r.text.trim())rows.splice(at+1,0,heading,next);else rows.splice(at,1,heading,next);}else rows.push(heading,next);
-  headingDialog.close();render(next.id,0);
+  remember();
+  if(editTarget!==null){rows[editTarget].text=text;headingDialog.close();render({i:editTarget,p:text.length});return;}
+  const {i,p}=insertTarget??{i:rows.length-1,p:rows.at(-1).text.length},r=rows[i]??row(),left=r.text.slice(0,p),right=r.text.slice(p),parts=[];
+  if(left.trim())parts.push(row(r.kind,left));
+  parts.push(row('heading',text),row('bullet',capitalizeLoreBullet(right)));
+  rows.splice(i,1,...parts);headingDialog.close();render({i:i+parts.length-1,p:0});
  };
  dialog.addEventListener('close',()=>{if(headingDialog.open)headingDialog.close();});
- return {reset(value='',fresh=false){initial=String(value??'');rows=loreRows(initial).map(x=>row(x.kind,x.text,false));removeEmptyBeforeHeadings();pad();initialCanonical=serializeLoreRows(rows);lastId=rows.find(x=>x.kind==='bullet')?.id??null;render();if(fresh)field.value=initialCanonical;},
-  resize(){for(const t of list.querySelectorAll('textarea'))fit(t);},
-  value(){sync();return field.value;}};
+ return {reset(value='',fresh=false){initial=String(value??'');rows=loreRows(initial).map(x=>row(x.kind,x.text));let nextIsHeading=false;const kept=[];for(let i=rows.length-1;i>=0;i--){const r=rows[i];if(r.kind==='heading'){nextIsHeading=true;kept.push(r);}else if(r.text.trim()){nextIsHeading=false;kept.push(r);}else if(!nextIsHeading)kept.push(r);}rows=kept.reverse();pad();initialCanonical=serializeLoreRows(rows);remembered=null;undo=[];redo=[];pendingUndo=null;render();if(fresh)field.value=initialCanonical;},resize(){},value(){sync();return field.value;}};
 }

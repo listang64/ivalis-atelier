@@ -527,3 +527,12 @@ html.atelier-ipad #loreTree.lore-fullscreen.lore-bottom-controls .lore-map-navig
 .lore-tool-hint-show{animation:lore-tool-tip 2s ease both}
 @keyframes lore-tool-tip{0%{opacity:0;transform:translateY(3px)}8%,83%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(-2px)}}
 @media(prefers-reduced-motion:reduce){.lore-tool-hint-show{animation:none}}
+
+/* A single native editing surface: selection can cross bullets/headings. */
+#loreForm .lore-editor-list[contenteditable]{display:block;cursor:text;outline:none;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;font-size:16px;line-height:1.55}
+#loreForm .lore-editor-list[contenteditable]:focus{border-color:#8072ac}
+.lore-editor-list ::selection{background:#8064bd;color:#fff}
+.lore-edit-block{position:relative;min-height:26px;white-space:pre-wrap;overflow-wrap:anywhere}
+.lore-edit-bullet{padding-left:17px}
+.lore-edit-bullet::before{content:'•';position:absolute;left:1px;color:#b9a7ef;font-weight:650;pointer-events:none;user-select:none;-webkit-user-select:none}
+.lore-edit-heading{margin-top:24px;margin-bottom:5px;width:fit-content;max-width:100%;padding:.28rem .58rem;border:1px solid #625583;border-radius:10px;background:#2c2543;color:#e0d4ff;font-size:1.08em;font-weight:750;line-height:1.35}
