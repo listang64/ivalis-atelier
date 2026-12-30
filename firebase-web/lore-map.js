@@ -1,6 +1,6 @@
-import {loreImagePrompt,loreRaces,loreIdeaPromptText} from './lore-prompt.js';
+import {loreImagePrompt,loreRaces,loreIdeaPromptText,ivalisVisualStyle} from './lore-prompt.js';
 import {createLoreEditor,isStructuredLore,loreRows} from './lore-editor.js';
-import {localImageKey,generateLoreImage,imageSize} from './openai-image.js';
+import {localImageKey,generateLoreImage,imageSize,localImageProfile,saveLocalImageProfile,imageProfileFor,imageKind,imageModels,imageQualities,acceptableReference} from './openai-image.js';
 import {reviewRuns} from './lore-review.js';
 import {layoutLore,tileWidth,tileHeight,wirePath} from './lore-layout.js';
 import {worldTypes,loreGroup,sameLoreGroup,loreTypeLabel,loreTileDimensions,parentCandidates,isLoreNucleus,loreBranch,loreBranchSnapshot,loreAncestry} from './lore-types.js';
@@ -28,6 +28,7 @@ export function loreCurrentSegment(length,phase){
 const normalizeLoreSearch=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').replace(/[’‘]/g,"'").toLocaleLowerCase('fr').replace(/\s+/g,' ').trim();
 export function matchesLoreSearch(idea,query){const q=normalizeLoreSearch(query);return !q||normalizeLoreSearch(idea.title).includes(q)||normalizeLoreSearch(idea.details).includes(q);}
 export function isLoreAwaitingVote(idea){return idea.state==='active'&&idea.own_rating===null;}
+export const needsLoreAttention=idea=>isLoreAwaitingVote(idea)||idea.unread_comment===true;
 export function isLoreExpanded(idea,expanded){return isLoreAwaitingVote(idea)||expanded.has(idea.id);}
 const tone=i=>!i.vote_count?'unrated':i.average>=4.5?'top':i.average>=3.5?'high':i.average>=2.5?'mid':i.average>=1.5?'low':'bottom';
 export function resizeLoreViewport(view,previous,next,layout){
@@ -46,10 +47,10 @@ export function createLoreImageJobs({checkCloud,generate,upload,onChange=()=>{}}
   set(j,'uploading','Envoi vers Cloudinary');const result=await upload(j.idea,j.blob);
   j.blob=null;set(j,'done',result.cloudDeleted===false?'Image enregistrée ; nettoyage de l’ancienne en attente.':'Image enregistrée.');
  }
- async function start(idea,{key,prompt,size,file=null}={}){
+ async function start(idea,{key,prompt,size,model,quality,reference=null,file=null}={}){
   if(idea.state!=='active'||pending(jobs.get(idea.id))||jobs.get(idea.id)?.blob)return false;
   const j={id:idea.id,idea:{...idea},state:'checking',message:'Vérification de Cloudinary',blob:file};jobs.set(j.id,j);onChange(j);
-  try{await checkCloud(j.idea);if(!file){set(j,'generating','Génération en cours');j.blob=await generate({key,prompt,size});}await save(j);return true;}
+  try{await checkCloud(j.idea);if(!file){set(j,'generating','Génération en cours');j.blob=await generate({key,prompt,size,model,quality,reference});}await save(j);return true;}
   catch(e){fail(j,e);return false;}
  }
  async function retry(id,latest){
@@ -64,7 +65,7 @@ export function createLoreImageJobs({checkCloud,generate,upload,onChange=()=>{}}
 function mountLore(){
  const $=id=>document.getElementById(id),tree=$('loreTree'),form=$('loreForm'),modal=$('loreDialog'),detail=$('loreDetail'),status=$('loreStatus'),retry=$('loreRetry');
  form.elements.details.rows=9;
- let model=null,archived=false,sending=false,loading=null,category=null,selected=null,parentId=null,canvas=null,stage=null,layout=null,view={x:0,y:0,s:1},focusNext=null,editing=null,fullscreen=false,mapAspect=null,spotlightId=null,spotlightIds=null,searchQuery="",searchIds=null,placesOnly=false,placeIds=null,cameraSequence=0;
+ let model=null,archived=false,sending=false,loading=null,category=null,selected=null,parentId=null,canvas=null,stage=null,layout=null,view={x:0,y:0,s:1},focusNext=null,editing=null,fullscreen=false,mapAspect=null,spotlightId=null,spotlightIds=null,searchQuery="",searchIds=null,placesOnly=false,placeIds=null,attentionOnly=false,attentionIds=null,cameraSequence=0;
  const enabledTypes=new Set(worldTypes);
  const visible=()=>location.hash==='#lore'&&!document.hidden;
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -173,22 +174,22 @@ function mountLore(){
  const promptDialog=el('dialog',null,'lore-prompt-dialog'),promptHeader=el('header'),promptTitle=el('h2','Créer une image'),promptBody=el('div',null,'lore-prompt-body');
  promptDialog.id='lorePromptDialog';promptTitle.id='lorePromptTitle';promptDialog.setAttribute('aria-labelledby',promptTitle.id);
  const promptClose=button('×',()=>promptDialog.close(),'lore-detail-icon');promptClose.setAttribute('aria-label','Fermer');promptHeader.append(promptTitle,promptClose);promptDialog.append(promptHeader,promptBody);document.body.append(promptDialog);
- let promptIdea=null,promptDraft='',promptRace=null,promptRaceDraft='';
- promptDialog.addEventListener('close',()=>{if(promptDialog.open)return;promptIdea=promptRace=null;promptDraft=promptRaceDraft='';promptBody.replaceChildren();});
+ let promptIdea=null,promptDraft='',promptRace=null,promptRaceDraft='',promptProfile=null,promptReference=null;
+ promptDialog.addEventListener('close',()=>{if(promptDialog.open)return;promptIdea=promptRace=promptProfile=promptReference=null;promptDraft=promptRaceDraft='';promptBody.replaceChildren();});
  detail.addEventListener('close',()=>{if(promptDialog.open)promptDialog.close();if(imageNeedsRefresh)void refresh();});
- function openLorePrompt(i){if(promptDialog.open||sending||imageJobLocked(i.id))return;promptIdea=i;promptDraft=loreIdeaPromptText(i);promptRace=null;promptRaceDraft='';promptDialog.showModal();if(i.category==='characters')choosePromptRace();else editPrompt();}
+ function openLorePrompt(i){if(promptDialog.open||sending||imageJobLocked(i.id))return;promptIdea=i;promptDraft=loreIdeaPromptText(i);promptRace=null;promptRaceDraft='';promptProfile=localImageProfile();promptReference=null;promptDialog.showModal();if(i.category==='characters')choosePromptRace();else editPrompt();}
  function choosePromptRace(){
   promptTitle.textContent='Choisir la race';const grid=el('div',null,'lore-prompt-races');
   for(const race of loreRaces){const choice=button(race.name,()=>{if(promptRace!==race){promptRace=race;promptRaceDraft=race.description+' '+race.appearance;}editPrompt();});if(promptRace===race)choice.classList.add('active');grid.append(choice);}
   promptBody.replaceChildren(el('p','Sélectionne la race du personnage. Sa description et son anatomie seront ajoutées au prompt.','lore-byline'),grid,button('Annuler',()=>promptDialog.close(),'lore-prompt-back'));
   grid.firstElementChild?.focus({preventScroll:true});
  }
- function composedPrompt(){return loreImagePrompt(promptIdea,{ideaText:promptDraft,race:promptRace,raceText:promptRaceDraft});}
+ function composedPrompt(){return loreImagePrompt(promptIdea,{ideaText:promptDraft,race:promptRace,raceText:promptRaceDraft,style:promptProfile?.style,reference:!!promptReference});}
  async function copyPreparedPrompt(text,notice){
   let copied=false;
   try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);copied=true;}}catch{}
   if(!copied){const field=el('textarea',null,'lore-copy-field');field.value=text;field.readOnly=true;promptDialog.append(field);field.focus();field.select();field.setSelectionRange(0,text.length);try{copied=document.execCommand('copy');}catch{}finally{field.remove();}}
-  if(copied){promptDialog.close();$('loreDetailStatus').textContent='Prompt complet copié dans le presse-papier.';}
+  if(copied){const hasReference=!!promptReference;promptDialog.close();$('loreDetailStatus').textContent=hasReference?'Prompt copié. Joins aussi ton image de référence à la génération.':'Prompt complet copié dans le presse-papier.';}
   else{notice.textContent='Copie automatique indisponible : sélectionne et copie le prompt ci-dessous.';const manual=el('textarea');manual.readOnly=true;manual.value=text;manual.rows=8;manual.setAttribute('aria-label','Prompt complet à copier');promptBody.append(manual);manual.focus();manual.select();}
  }
  function editPrompt(){
@@ -196,14 +197,35 @@ function mountLore(){
   const items=[desc,label];
   if(promptRace){const box=el('details',null,'lore-prompt-race-description'),summary=el('summary','Race : '+promptRace.name+' · description intégrée'),raceLabel=el('label','Description de la race (ajustable)'),field=el('textarea');field.rows=5;field.id='lorePromptRaceText';field.value=promptRaceDraft;field.oninput=()=>{promptRaceDraft=field.value;};raceLabel.append(field);box.append(summary,raceLabel);items.push(box);}
   if(promptIdea.is_place===true)items.push(el('p','📍 Lieu : aucun personnage ne sera demandé dans l’image.','lore-prompt-place'));
-  const info=el('p','GPT Image 2.5 Flare · qualité basse · génération facturée par OpenAI. L’image sera enregistrée automatiquement dans cette idée, même si tu fermes la fiche.','lore-byline'),notice=el('p',null,'lore-prompt-status');notice.setAttribute('role','status');
+  const info=el('p',null,'lore-byline'),notice=el('p',null,'lore-prompt-status');notice.setAttribute('role','status');
+  const currentProfile=()=>imageProfileFor(promptIdea,promptProfile);
+  const updateInfo=()=>{const p=currentProfile();info.textContent=imageModels[p.model]+' · qualité '+imageQualities[p.quality].toLowerCase()+' · génération facturée par OpenAI. Enregistrement automatique dans l’idée.';};
+  updateInfo();
+  const advanced=el('details',null,'lore-prompt-race-description lore-prompt-art-settings'),advancedTitle=el('summary','Direction artistique et référence (facultatif)'),styleLabel=el('label','Directive artistique du jeu'),styleText=el('textarea');
+  styleText.id='lorePromptStyle';styleText.rows=5;styleText.maxLength=12000;styleText.value=promptProfile.style;styleText.oninput=()=>{promptProfile.style=styleText.value;};styleLabel.append(styleText);
+  const syncNote=el('p','Style Ivalis et cadrages du jeu, adaptés au Lore. Tu peux coller ici la directive exacte actuellement utilisée dans le jeu.','lore-byline');
+  const selectors=el('div',null,'lore-art-selectors'),modelLabel=el('label','Modèle du jeu'),modelSelect=el('select'),qualityLabel=el('label','Qualité'),qualitySelect=el('select');
+  modelSelect.id='loreImageModel';qualitySelect.id='loreImageQuality';
+  for(const [v,n] of Object.entries(imageModels)){const option=el('option',n);option.value=v;modelSelect.append(option);}
+  for(const [v,n] of Object.entries(imageQualities)){const option=el('option',n);option.value=v;qualitySelect.append(option);}
+  modelSelect.value=currentProfile().model;qualitySelect.value=currentProfile().quality;
+  const change=()=>{promptProfile.settings[imageKind(promptIdea)]={model:modelSelect.value,quality:qualitySelect.value};updateInfo();};modelSelect.onchange=qualitySelect.onchange=change;
+  modelLabel.append(modelSelect);qualityLabel.append(qualitySelect);selectors.append(modelLabel,qualityLabel);
+  const refLabel=el('label','Image de référence visuelle (style uniquement)'),refInput=el('input');refInput.type='file';refInput.accept='image/png,image/jpeg,image/webp';refInput.id='loreImageReference';refLabel.append(refInput);
+  const refStatus=el('p',promptReference?'Référence sélectionnée : '+promptReference.name:'PNG, JPEG ou WebP, 10 Mo maximum.','lore-byline');
+  refInput.onchange=()=>{const f=refInput.files?.[0];if(!f)return;if(!acceptableReference(f)){refInput.value='';refStatus.textContent='Référence refusée : PNG, JPEG ou WebP, 10 Mo maximum.';return;}promptReference=f;refStatus.textContent='Référence sélectionnée : '+f.name+' · transmise seulement si tu génères.';};
+  const clearReference=button('Retirer la référence',()=>{promptReference=null;refInput.value='';refStatus.textContent='Aucune référence sélectionnée.';});
+  const saveSettings=button('Mémoriser les réglages',()=>{try{saveLocalImageProfile(promptProfile);notice.textContent='Direction artistique et réglages mémorisés dans ce navigateur.';}catch(e){notice.textContent=e.message;}});
+  const resetStyle=button('Style Ivalis par défaut',()=>{promptProfile.style=ivalisVisualStyle;styleText.value=ivalisVisualStyle;});
+  advanced.append(advancedTitle,syncNote,styleLabel,selectors,refLabel,refStatus,clearReference,resetStyle,saveSettings);items.push(advanced);
+
   const controls=el('div',null,'lore-prompt-buttons'),copy=button('Copier le prompt',()=>{if(!promptDraft.trim()){notice.textContent='Garde au moins une description visuelle.';return;}void copyPreparedPrompt(composedPrompt(),notice);}),gen=button('Générer et enregistrer',()=>{
    if(!promptDraft.trim()){notice.textContent='Garde au moins une description visuelle.';return;}
    if(promptIdea.state!=='active'){notice.textContent='Restaure cette idée pour lui ajouter une image.';return;}
    const key=localImageKey();if(!key){notice.textContent='Ajoute ta clé OpenAI dans les réglages.';$('atelierOpenAIKey')?.click();return;}
    const idea={...promptIdea};if(imageJobLocked(idea.id)){notice.textContent='Une image est déjà en cours pour cette idée.';return;}
    if(idea.image_asset&&!window.confirm('Générer une nouvelle image et remplacer automatiquement l’illustration actuelle de « '+idea.title+' » ?'))return;
-   const prompt=composedPrompt();promptDialog.close();void imageJobs.start(idea,{key,prompt,size:imageSize(idea)});
+   const prompt=composedPrompt(),{model,quality}=currentProfile(),reference=promptReference;promptDialog.close();void imageJobs.start(idea,{key,prompt,size:imageSize(idea),model,quality,reference});
   },'primary');
   copy.id='lorePromptCopy';gen.id='lorePromptGenerate';if(promptIdea.state!=='active')gen.hidden=true;
   const back=button(promptRace?'← Race':'Annuler',()=>{if(promptRace)choosePromptRace();else promptDialog.close();},'lore-prompt-back');
@@ -371,7 +393,7 @@ function mountLore(){
  function highlightBranch(id){spotlightId=id;applyTypeFilters();}
  function selectTile(id){if(spotlightId===id){openDetail(id);return;}highlightBranch(id);}
  // The place filter is a lighting filter, not a layout/category filter.
- function dimAmount(id){if(placeIds&&!placeIds.has(id))return .18;if(searchIds)return searchIds.has(id)?1:.32;if(placeIds)return 1;return spotlightIds&&!spotlightIds.has(id) ? .32 : 1;}
+ function dimAmount(id){if(placeIds&&!placeIds.has(id)||attentionIds&&!attentionIds.has(id))return .18;if(searchIds)return searchIds.has(id)?1:.32;if(placeIds||attentionIds)return 1;return spotlightIds&&!spotlightIds.has(id) ? .32 : 1;}
  function setMapDim(n,amount){n.classList.toggle('lore-spotlight-dim',amount===.32);n.classList.toggle('lore-place-filter-dim',amount===.18);}
  function ideaVisible(id,type){return category!=='world'||enabledTypes.has(type);}
 
@@ -483,6 +505,8 @@ function mountLore(){
  function applyTypeFilters(animate=true){hideMapPreview();if(!stage)return;animate=animate&&!motionReduced();
   searchIds=searchQuery?new Set(subset(category).filter(i=>matchesLoreSearch(i,searchQuery)).map(i=>i.id)):null;
   placeIds=placesOnly?new Set(subset(category).filter(i=>i.is_place===true).map(i=>i.id)):null;
+  attentionIds=attentionOnly?new Set(subset(category).filter(needsLoreAttention).map(i=>i.id)):null;
+  const attentionButton=$('loreAttentionFilter');if(attentionButton){const count=subset(category).filter(i=>needsLoreAttention(i)&&ideaVisible(i.id,i.category)).length;attentionButton.classList.toggle('active',attentionOnly);attentionButton.classList.toggle('lore-attention-pulse',count>0);attentionButton.setAttribute('aria-pressed',String(attentionOnly));attentionButton.title='À traiter : '+count+' idée'+(count===1?'':'s')+' à noter ou avec un nouveau commentaire';}
   const placeButton=$('lorePlacesFilter');if(placeButton){placeButton.classList.toggle('active',placesOnly);placeButton.setAttribute('aria-pressed',String(placesOnly));}
   if(spotlightId){const chosen=subset(category).find(i=>i.id===spotlightId);if(!chosen||!ideaVisible(chosen.id,chosen.category))spotlightId=spotlightIds=null;else spotlightIds=new Set(loreBranch(subset(category),spotlightId).map(i=>i.id));}else spotlightIds=null;
 
@@ -499,14 +523,16 @@ function mountLore(){
    monsters:['M8.2 14c-2.8 2-3.1 6.7.7 6.7 1.4 0 2.2-1.1 3.1-1.1s1.7 1.1 3.1 1.1c3.8 0 3.5-4.7.7-6.7-1.7-1.3-2.4-2.5-3.8-2.5S9.9 12.7 8.2 14Z','M4.6 7.5c2-1 4.2 2.9 2.2 4s-4.2-2.9-2.2-4ZM9.1 3.4c2.4-.2 3.1 4.7.7 5s-3.1-4.7-.7-5ZM14.9 3.4c-2.4-.2-3.1 4.7-.7 5s3.1-4.7.7-5ZM19.4 7.5c-2-1-4.2 2.9-2.2 4s4.2-2.9 2.2-4Z'],
    characters:['M12 3.2a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4ZM4.8 21v-2.3a7.2 7.2 0 0 1 14.4 0V21Z'],
    places:['M12 22S4.5 13.5 4.5 9.5a7.5 7.5 0 1 1 15 0C19.5 13.5 12 22 12 22Z','M12 6.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'],
+   attention:['M9 18h6M10 21h4M9 15.5C9 13.7 5.5 12.5 5.5 8.8a6.5 6.5 0 1 1 13 0c0 3.7-3.5 4.9-3.5 6.7H9Z','M12 1V0M3.3 2.8 1.8 1.3M20.7 2.8l1.5-1.5M2 9H0M22 9h2'],
    search:['M10.5 3.5a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM15.6 15.6l5 5']
   };for(const d of paths[kind]){const p=svg('path');p.setAttribute('d',d);icon.append(p);}return icon;}
  function typeFilters(){const bar=el('div',null,'lore-type-filters lore-compact-filters');bar.setAttribute('role','group');bar.setAttribute('aria-label','Filtres de la carte');bar.classList.toggle('lore-world-filters',category==='world');if(category==='world')for(const kind of worldTypes){const b=button(null,()=>{if(enabledTypes.has(kind))enabledTypes.delete(kind);else enabledTypes.add(kind);applyTypeFilters();},'lore-type-filter lore-icon-filter');b.dataset.loreFilter=kind;b.setAttribute('aria-label',sectionLabel(kind));b.title=sectionLabel(kind);b.append(filterIcon(kind));bar.append(b);}
   const place=button(null,()=>{placesOnly=!placesOnly;spotlightId=spotlightIds=null;applyTypeFilters();},'lore-type-filter lore-icon-filter lore-place-filter');place.id='lorePlacesFilter';place.title='Mettre en lumière uniquement les lieux';place.setAttribute('aria-label','Lieux');place.setAttribute('aria-pressed',String(placesOnly));place.append(filterIcon('places'));bar.append(place);
+  const attention=button(null,()=>{attentionOnly=!attentionOnly;spotlightId=spotlightIds=null;applyTypeFilters();},'lore-type-filter lore-icon-filter lore-attention-filter');attention.id='loreAttentionFilter';attention.title='Idées à traiter';attention.setAttribute('aria-label','Idées à traiter : votes et nouveaux commentaires');attention.setAttribute('aria-pressed',String(attentionOnly));attention.append(filterIcon('attention'));bar.append(attention);
   const search=button(null,openSearch,'lore-type-filter lore-icon-filter lore-search-open');search.id='loreSearchOpen';search.title='Rechercher dans le Lore';search.setAttribute('aria-label',search.title);search.setAttribute('aria-haspopup','dialog');search.setAttribute('aria-controls',searchDialog.id);search.append(filterIcon('search'));bar.append(search);return bar;}
  function renderSearchChip(){const bar=tree.querySelector('.lore-compact-filters');if(!bar)return;let chip=bar.querySelector('.lore-search-chip');const open=$('loreSearchOpen');open?.classList.toggle('active',!!searchQuery);if(!searchQuery){chip?.remove();return;}
   if(!chip){chip=button(null,()=>{setSearch('');$('loreSearchOpen')?.focus({preventScroll:true});},'lore-search-chip lore-type-filter active');chip.append(el('span',null,'lore-search-chip-label'),el('span',null,'lore-search-chip-count'),el('span','×','lore-search-chip-close'));bar.append(chip);}
-  const count=subset(category).filter(i=>searchIds?.has(i.id)&&(!placeIds||placeIds.has(i.id))&&ideaVisible(i.id,i.category)).length;chip.querySelector('.lore-search-chip-label').textContent=searchQuery;chip.querySelector('.lore-search-chip-count').textContent=String(count);chip.setAttribute('aria-label','Retirer le filtre '+searchQuery+' ('+count+' résultat'+(count===1?'':'s')+')');chip.title=chip.getAttribute('aria-label');
+  const count=subset(category).filter(i=>searchIds?.has(i.id)&&(!placeIds||placeIds.has(i.id))&&(!attentionIds||attentionIds.has(i.id))&&ideaVisible(i.id,i.category)).length;chip.querySelector('.lore-search-chip-label').textContent=searchQuery;chip.querySelector('.lore-search-chip-count').textContent=String(count);chip.setAttribute('aria-label','Retirer le filtre '+searchQuery+' ('+count+' résultat'+(count===1?'':'s')+')');chip.title=chip.getAttribute('aria-label');
  }
 
  function render(reset=false){
@@ -555,6 +581,15 @@ function mountLore(){
   finally{savingComment=false;commentSave.disabled=false;}
  };
  commentDialog.addEventListener('cancel',e=>{if(savingComment)e.preventDefault();});detail.addEventListener('close',()=>{if(commentDialog.open&&!savingComment)commentDialog.close();});
+ function checkVisibleComments(){
+  if(!detail.open||document.hidden||commentDialog.open||reader.open)return;
+  const current=currentIdeas().find(x=>x.id===selected);if(!current?.unread_comment)return;
+  const viewport=$('loreDetailScroll').getBoundingClientRect(),card=commentSection.getBoundingClientRect();
+  const shown=Math.min(card.bottom,viewport.bottom)-Math.max(card.top,viewport.top);
+  if(card.height&&shown>=Math.min(card.height*.5,64))void markCommentRead(current);
+ }
+ $('loreDetailScroll').addEventListener('scroll',checkVisibleComments,{passive:true});window.addEventListener('resize',checkVisibleComments);
+ if(typeof IntersectionObserver!=='undefined')new IntersectionObserver(checkVisibleComments,{root:$('loreDetailScroll'),threshold:[0,.5,1]}).observe(commentSection);
  async function markCommentRead(i){
   if(!i.unread_comment||!detail.open||selected!==i.id)return;
   const rev=commentData(i,other()).rev,key=i.id+':'+rev;if(!rev||readingComments.has(key))return;readingComments.add(key);
@@ -563,9 +598,10 @@ function mountLore(){
    const current=currentIdeas().find(x=>x.id===i.id);if(!current||commentData(current,other()).rev!==rev)return;
    current.unread_comment=false;
    for(const tile of tree.querySelectorAll('.lore-tile'))if(tile.dataset.idea===i.id){tile.classList.remove('lore-unread-comment');tile.querySelector('.lore-vote-count').textContent=tileStatus(current);tile.setAttribute('aria-label',tile.getAttribute('aria-label').replace(', nouveau commentaire',''));}
+   applyTypeFilters();
   }catch{}finally{readingComments.delete(key);}
  }
- function openDetail(id){hideMapPreview();selected=id;$('loreDetailStatus').textContent='';renderDetail();$('loreDetailScroll').scrollTop=0;if(!detail.open)detail.showModal();const i=currentIdeas().find(x=>x.id===id);if(i)void markCommentRead(i);}
+ function openDetail(id){hideMapPreview();selected=id;$('loreDetailStatus').textContent='';renderDetail();$('loreDetailScroll').scrollTop=0;if(!detail.open)detail.showModal();const i=currentIdeas().find(x=>x.id===id);if(i)requestAnimationFrame(checkVisibleComments);}
  function renderDetail(){
   if(!selected)return;const i=currentIdeas().find(x=>x.id===selected);if(!i){detail.close();return;}
   const body=$('loreDetailBody'),footer=$('loreDetailFooter'),edit=$('loreDetailEdit'),settings=$('loreDetailSettings'),active=i.state==='active';
@@ -579,7 +615,7 @@ function mountLore(){
   voteHead.append(el('strong',active?(isLoreAwaitingVote(i)?'À noter':'Ta note'):'Votes'),el('span',count,'lore-byline'));
   const voteNodes=[voteHead];
   if(active){const group=el('div',null,'lore-vote-buttons');group.setAttribute('role','group');group.setAttribute('aria-label','Ta note');for(let rating=1;rating<=5;rating++){const b=button(String(rating),()=>mutate(i,'vote',rating));b.dataset.vote=String(rating);b.setAttribute('aria-pressed',String(i.own_rating===rating));b.setAttribute('aria-label',rating+' sur 5');group.append(b);}voteNodes.push(group);}
-  vote.replaceChildren(...voteNodes);renderComments(i);if(detail.open)void markCommentRead(i);
+  vote.replaceChildren(...voteNodes);renderComments(i);if(detail.open)requestAnimationFrame(checkVisibleComments);
   const daily=[];if(active){const linked=button('＋ Idée liée',()=>{detail.close();openForm(i);},'primary lore-link-create');linked.setAttribute('aria-label','Créer une idée liée');daily.push(linked);if(!i.image_asset)daily.push(button('＋ Image',()=>chooseImage(i),'lore-quick-image'));}
   if(!active)daily.push(button('Restaurer l’idée',()=>confirmArchive(i),'primary lore-link-create'));daily.push(button('Créer une image',()=>openLorePrompt(i),'lore-create-prompt'));actions.replaceChildren(...daily);syncImageJobDetail();
  }

@@ -426,3 +426,25 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 .lore-tile.lore-unread-comment[data-type=characters]::after{clip-path:polygon(25% 1%,75% 1%,99% 50%,75% 99%,25% 99%,1% 50%)}
 .lore-tile.lore-unread-comment .lore-vote-count{color:#ffd2da;font-weight:650}
 @media(max-height:500px){#loreDetailFooter .lore-comments{gap:3px}.lore-comment-card{padding:4px 6px}#loreComments .lore-comment-preview{-webkit-line-clamp:1;min-height:22px}}
+
+/* The sheet's whole body scrolls. Its votes, comments and actions follow the
+   idea instead of reserving a fixed footer across the reading viewport. */
+#loreDetailFooter{margin:12px 0 4px;padding:12px;border:1px solid #363347;border-radius:13px;background:#151523}
+.lore-prompt-art-settings{display:block}
+.lore-prompt-art-settings[open]{display:grid;gap:8px}
+.lore-art-selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.lore-art-selectors label,.lore-art-selectors select{min-width:0;width:100%}
+.lore-prompt-art-settings input[type=file]{font-size:.82rem;width:100%;max-width:100%}
+.lore-prompt-art-settings button{width:100%;min-height:40px;font-size:.81rem}
+@media(max-width:480px){.lore-art-selectors{grid-template-columns:1fr}}
+
+/* The bulb signals votes or incoming comments for the signed-in collaborator. */
+.lore-compact-filters .lore-attention-filter{color:#e6c45f;border-color:#85713c;background:#322719;opacity:1}
+.lore-compact-filters .lore-attention-filter.active{color:#ffe59a;border-color:#f0c758;background:#513b15;box-shadow:0 0 12px #f2c65c55}
+.lore-attention-pulse .lore-filter-icon{animation:lore-attention-glow 2.1s ease-in-out infinite}
+@keyframes lore-attention-glow{0%,100%{opacity:.68;filter:drop-shadow(0 0 0 #f6d06300)}50%{opacity:1;filter:drop-shadow(0 0 6px #f6d063c9)}}
+@media(prefers-reduced-motion:reduce){.lore-attention-pulse .lore-filter-icon{animation:none;filter:drop-shadow(0 0 3px #f6d06388)}}
+@media(max-width:600px){
+ #loreTree.lore-fullscreen .lore-map-navigation .lore-world-filters{flex-wrap:wrap}
+ #loreTree.lore-fullscreen .lore-world-filters .lore-search-chip{max-width:100%}
+}

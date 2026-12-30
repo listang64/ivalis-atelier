@@ -1,6 +1,29 @@
+import {ivalisVisualStyle} from './lore-prompt.js';
 // Local browser preference: never persisted to Firebase or sent through the Atelier Worker.
 export const imageModel='gpt-image-2.5-flare';
 export const imageQuality='low';
+// Same choices and default as the game's agents_ia.js. Never switch to a
+// more expensive model/quality without the user's explicit selection.
+export const imageModels=Object.freeze({'gpt-image-2.5-flare':'GPT Image 2.5 Flare','gpt-image-2.5-sunburst':'GPT Image 2.5 Sunburst','gpt-image-2':'GPT Image 2','gpt-image-2.6-flare':'GPT Image 2.6 Flare','gpt-image-2.6-sunburst':'GPT Image 2.6 Sunburst'});
+export const imageQualities=Object.freeze({low:'Basse',medium:'Moyenne',high:'Élevée'});
+export const imageKind=i=>i.is_place===true?'place':i.category==='characters'?'character':i.category==='monsters'?'creature':'other';
+const imageKinds=['place','character','creature','other'];
+const safeChoice=(value,choices,fallback)=>Object.hasOwn(choices,value)?value:fallback;
+function normalizeProfile(raw={}){
+ raw=raw&&typeof raw==='object'?raw:{};
+ return {style:typeof raw.style==='string'&&raw.style.trim()&&raw.style.length<=12000?raw.style.trim():ivalisVisualStyle,
+  settings:Object.fromEntries(imageKinds.map(k=>[k,{model:safeChoice(raw.settings?.[k]?.model,imageModels,imageModel),quality:safeChoice(raw.settings?.[k]?.quality,imageQualities,imageQuality)}]))};
+}
+export function localImageProfile(doc=document,storage=localStorage){
+ try{const id=storageKey(doc);return normalizeProfile(id?JSON.parse(storage.getItem(id+':profile')||'{}'):{});}catch{return normalizeProfile();}
+}
+export function saveLocalImageProfile(profile,doc=document,storage=localStorage){
+ const id=storageKey(doc);if(!id)throw Error('Connecte-toi à l’Atelier.');
+ storage.setItem(id+':profile',JSON.stringify(normalizeProfile(profile)));
+}
+export const imageProfileFor=(idea,profile)=>({...normalizeProfile(profile).settings[imageKind(idea)],style:normalizeProfile(profile).style});
+export const acceptableReference=file=>!!file&&['image/png','image/jpeg','image/webp'].includes(file.type)&&file.size>0&&file.size<=10*1024*1024;
+
 function storageKey(doc=document){
  const identity=doc.getElementById('accessIdentity')?.textContent?.trim().toLowerCase();
  return ['nico','ben'].includes(identity)?'ivalis-atelier:openai-image:'+identity:null;
@@ -13,15 +36,27 @@ export function saveLocalImageKey(key,doc=document,storage=localStorage){
  if(key.trim())storage.setItem(id,key.trim());else storage.removeItem(id);
 }
 export function imageSize(idea){
- return idea.is_place===true?'1536x1024':idea.category==='characters'?'1024x1536':'1024x1024';
+ return idea.is_place===true?'1792x1024':idea.category==='characters'?'1024x1792':idea.category==='monsters'?'1536x1024':'1024x1024';
 }
-export async function generateLoreImage({key,prompt,size},request=fetch){
+export async function generateLoreImage({key,prompt,size,model=imageModel,quality=imageQuality,reference=null},request=fetch){
  if(!key)throw Error('Ajoute ta clé OpenAI dans les réglages.');
- const response=await request('https://api.openai.com/v1/images/generations',{
-  method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
-  body:JSON.stringify({model:imageModel,quality:imageQuality,size,n:1,output_format:'png',prompt}),
-  credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(240000)
- });
+ if(reference&&!acceptableReference(reference))throw Error('Référence invalide : PNG, JPEG ou WebP, 10 Mo maximum.');
+ model=safeChoice(model,imageModels,imageModel);quality=safeChoice(quality,imageQualities,imageQuality);
+ const call=async imageSize=>{
+  const params={model,quality,size:imageSize,n:1,output_format:'png',prompt};
+  const headers={Authorization:'Bearer '+key};let body;
+  if(reference){body=new FormData();for(const [k,v] of Object.entries(params))body.append(k,String(v));const ext=reference.type==='image/jpeg'?'jpg':reference.type==='image/webp'?'webp':'png';body.append('image[]',reference,'reference.'+ext);}
+  else{headers['Content-Type']='application/json';body=JSON.stringify(params);}
+  return request('https://api.openai.com/v1/images/'+(reference?'edits':'generations'),{method:'POST',headers,body,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(240000)});
+ };
+ let response=await call(size);
+ // The game tries the usual wider/taller canvas first. Retry ONLY an explicit
+ // size validation refusal with the same model/quality. Never retry a charged
+ // generation, time-out, quota, ambiguous or model error.
+ if(response.status===400&&(size==='1024x1792'||size==='1792x1024')){
+  let err;try{err=await response.clone().json();}catch{}
+  if(err?.error?.param==='size')response=await call(size==='1024x1792'?'1024x1536':'1536x1024');
+ }
  if(!response.ok){
   const messages={400:'OpenAI a refusé la demande ou le prompt.',401:'Clé OpenAI invalide.',403:'Cette clé n’a pas accès au modèle.',429:'Limite ou crédits OpenAI insuffisants.'};
   throw Error(messages[response.status]||'Génération indisponible (OpenAI, HTTP '+response.status+').');

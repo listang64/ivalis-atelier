@@ -152,7 +152,7 @@ test('Lore prompt preserves the complete idea text and Ivalis visual style',asyn
  const idea={title:'Terres givrées',details:'Climat rude.\n- Hiver très long.'};
  const prompt=loreImagePrompt(idea);
  assert.ok(prompt.includes(idea.title+'\n\n'+idea.details));
- assert.ok(prompt.endsWith(ivalisVisualStyle));assert.ok(prompt.includes("Jamais d'armure de plates médiévale"));assert.ok(prompt.includes('Aucun texte, titre, logo ou inscription.'));
+ assert.ok(prompt.indexOf(ivalisVisualStyle)<prompt.indexOf('SUJET À ILLUSTRER'));assert.ok(prompt.includes("Jamais d'armure de plates médiévale"));assert.ok(prompt.includes('Aucun texte, titre, logo ou inscription.'));
 });
 
 test('independent groups have a visible clearance without stretching their own links',()=>{
@@ -257,7 +257,7 @@ test('image prompts use edited text, correct race and mandatory empty-place cons
  const prompt=loreImagePrompt(idea,{ideaText:'Vieux trappeur, pelage blanc',race});
  assert.match(prompt,/RACE DU PERSONNAGE : Vargen/);
  assert.ok(prompt.includes(race.appearance));assert.ok(!prompt.includes('Notes inutiles'));assert.ok(!prompt.includes('CONTRAINTE IMPÉRATIVE'));
- assert.deepEqual(idea,copy);assert.ok(prompt.endsWith(ivalisVisualStyle));
+ assert.deepEqual(idea,copy);assert.ok(prompt.indexOf(ivalisVisualStyle)<prompt.indexOf('SUJET À ILLUSTRER'));
  const place=loreImagePrompt({...idea,category:'world',is_place:true},{ideaText:'Ville et commerces',race});
  assert.match(place,/Aucun personnage ni personne/);assert.doesNotMatch(place,/RACE DU PERSONNAGE/);
  const creature=loreImagePrompt({...idea,category:'monsters'},{ideaText:'Un loup',race});
@@ -269,7 +269,7 @@ test('image generation uses only the requested OpenAI model, low quality, and lo
  saveLocalImageKey('fake-test-key',doc('Nico'),storage);
  assert.equal(localImageKey(doc('Nico'),storage),'fake-test-key');assert.equal(localImageKey(doc('Ben'),storage),'');
  saveLocalImageKey('',doc('Nico'),storage);assert.equal(localImageKey(doc('Nico'),storage),'');
- assert.equal(imageSize({is_place:true,category:'characters'}),'1536x1024');assert.equal(imageSize({category:'characters'}),'1024x1536');
+ assert.equal(imageSize({is_place:true,category:'characters'}),'1792x1024');assert.equal(imageSize({category:'characters'}),'1024x1792');assert.equal(imageSize({category:'monsters'}),'1536x1024');
  let calls=0;
  const result=await generateLoreImage({key:'fake-test-key',prompt:'Test simple',size:'1024x1024'},async (url,options)=>{
   calls++;assert.equal(url,'https://api.openai.com/v1/images/generations');assert.equal(options.headers.Authorization,'Bearer fake-test-key');assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');
@@ -339,4 +339,43 @@ test('Lore average displays the next whole number without changing ratings or or
   const idea={average,vote_count:2};assert.equal(displayedLoreScore(idea),expected);assert.equal(idea.average,average);
  }
  assert.equal(displayedLoreScore({average:0,vote_count:0}),'—');
+});
+
+test('the game-style prompt is prioritary, category-specific, configurable and reference-aware',async()=>{
+ const {loreImagePrompt,loreRaces}=await import('./lore-prompt.js');
+ const idea={category:'characters',title:'Vargen',details:'Pelage',is_place:false};
+ const result=loreImagePrompt(idea,{race:loreRaces[2],style:'Mon style du jeu',reference:true});
+ assert.ok(result.indexOf('Mon style du jeu')<result.indexOf('SUJET À ILLUSTRER'));
+ assert.match(result,/trois quarts.*genoux/);assert.match(result,/Lumière naturelle/);assert.match(result,/ANATOMIE OBLIGATOIRE/);assert.match(result,/IMAGE DE RÉFÉRENCE JOINTE/);
+ const place=loreImagePrompt({...idea,is_place:true},{race:loreRaces[2]});
+ assert.match(place,/lumière ivoire/);assert.match(place,/sans voile jaune ni sépia/);assert.match(place,/Aucun personnage ni personne/);
+ assert.doesNotMatch(place,/ANATOMIE OBLIGATOIRE|moitié droite/);
+ const beast=loreImagePrompt({...idea,category:'monsters'});assert.match(beast,/créature en entier/);assert.doesNotMatch(beast,/IMAGE DE RÉFÉRENCE JOINTE/);
+});
+test('image profile remains local by user and kind; optional reference uses multipart and size-only fallback',async()=>{
+ const {localImageProfile,saveLocalImageProfile,imageProfileFor,generateLoreImage}=await import('./openai-image.js');
+ const m=new Map(),storage={getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v)},doc=role=>({getElementById:()=>({textContent:role})});
+ const profile=localImageProfile(doc('Nico'),storage);
+ profile.style='Style exact du jeu';profile.settings.character={model:'gpt-image-2.5-sunburst',quality:'medium'};
+ saveLocalImageProfile(profile,doc('Nico'),storage);
+ assert.deepEqual(imageProfileFor({category:'characters'},localImageProfile(doc('Nico'),storage)),{model:'gpt-image-2.5-sunburst',quality:'medium',style:'Style exact du jeu'});
+ assert.equal(imageProfileFor({category:'monsters'},localImageProfile(doc('Nico'),storage)).model,'gpt-image-2.5-flare');
+ assert.notEqual(localImageProfile(doc('Ben'),storage).style,'Style exact du jeu');
+ const reference=new Blob([new Uint8Array([137,80,78,71])],{type:'image/png'});
+ const calls=[];
+ await generateLoreImage({key:'fake',prompt:'Test',size:'1024x1792',reference,model:'gpt-image-2.5-sunburst',quality:'medium'},async(url,options)=>{
+  assert.equal(url,'https://api.openai.com/v1/images/edits');assert.equal(options.headers.Authorization,'Bearer fake');
+  assert.equal(options.body.get('image[]').type,'image/png');assert.equal(options.body.get('model'),'gpt-image-2.5-sunburst');assert.equal(options.body.get('quality'),'medium');
+  calls.push(options.body.get('size'));
+  if(calls.length===1)return Response.json({error:{param:'size'}},{status:400});return Response.json({data:[{b64_json:'iVBORw0KGgo='}]});
+ });
+ assert.deepEqual(calls,['1024x1792','1024x1536']);
+ let count=0;await assert.rejects(generateLoreImage({key:'fake',prompt:'Test',size:'1792x1024'},async()=>{count++;return Response.json({error:{param:'model'}},{status:400});}),/refusé/);assert.equal(count,1);
+});
+test('the yellow attention filter is personal: unread comment OR pending vote',async()=>{
+ const {needsLoreAttention}=await import('./lore-map.js');
+ assert.equal(needsLoreAttention({state:'active',own_rating:null,unread_comment:false}),true);
+ assert.equal(needsLoreAttention({state:'active',own_rating:4,unread_comment:true}),true);
+ assert.equal(needsLoreAttention({state:'active',own_rating:5,unread_comment:false}),false);
+ assert.equal(needsLoreAttention({state:'archived',own_rating:null,unread_comment:false}),false);
 });
