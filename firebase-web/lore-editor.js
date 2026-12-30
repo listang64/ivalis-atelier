@@ -32,9 +32,9 @@ export function createLoreEditor({form,field,dialog}){
  const hint=el('small','lore-editor-hint','Entrée : nouvelle puce.');section.append(hint);
  const headingDialog=el('dialog','lore-heading-dialog');headingDialog.id='loreHeadingDialog';headingDialog.setAttribute('aria-labelledby','loreHeadingDialogTitle');
  const headingForm=el('form'),headingTitle=el('h2',null,'Ajouter un en-tête'),headingLabel=el('label',null,'Titre de l’en-tête'),headingInput=el('input'),controls=el('div','actions'),save=el('button','primary','Ajouter'),remove=button('Supprimer',()=>removeHeading(),'lore-heading-remove'),cancel=button('Annuler',()=>headingDialog.close());
- headingTitle.id='loreHeadingDialogTitle';headingInput.id='loreHeadingInput';headingInput.type='text';headingInput.maxLength=100;headingInput.required=true;headingInput.autocomplete='off';headingInput.enterKeyHint='done';headingLabel.append(headingInput);save.type='submit';controls.append(remove,cancel,save);headingForm.append(headingTitle,headingLabel,controls);headingDialog.append(headingForm);doc.body.append(headingDialog);
+ headingTitle.id='loreHeadingDialogTitle';headingInput.id='loreHeadingInput';headingInput.type='text';headingInput.maxLength=100;headingInput.required=true;headingInput.autocomplete='off';headingInput.autocapitalize='sentences';headingInput.enterKeyHint='done';headingLabel.append(headingInput);save.type='submit';controls.append(remove,cancel,save);headingForm.append(headingTitle,headingLabel,controls);headingDialog.append(headingForm);doc.body.append(headingDialog);
  let seq=0,rows=[],initial='',initialCanonical='',lastId=null,editTarget=null,insertTarget=null,insertPos=0;
- const row=(kind='bullet',text='',normalize=true)=>({kind,text:kind==='bullet'&&normalize?capitalizeLoreBullet(text):text,id:++seq});
+ const row=(kind='bullet',text='',normalize=true)=>({kind,text:normalize?capitalizeLoreBullet(text):text,id:++seq});
  const setBullet=(r,text)=>{r.text=capitalizeLoreBullet(text);};
  const index=id=>rows.findIndex(x=>x.id===id);
  function pad(){
@@ -105,7 +105,7 @@ export function createLoreEditor({form,field,dialog}){
     e.preventDefault();const at=index(r.id),before=t.value.slice(0,t.selectionStart),after=t.value.slice(t.selectionEnd);
     const parsed=loreRows(clip.replace(/\r\n?/g,'\n'),{paste:true}).map(x=>row(x.kind,x.text,false));
     const splice=[];if(parsed[0]?.kind==='bullet'){setBullet(r,before+parsed.shift().text);splice.push(r);}else{setBullet(r,before);splice.push(r);}
-    for(const entry of parsed)if(entry.kind==='bullet')setBullet(entry,entry.text);
+    for(const entry of parsed)entry.text=capitalizeLoreBullet(entry.text);
     splice.push(...parsed);
     if(splice.at(-1).kind==='bullet')setBullet(splice.at(-1),splice.at(-1).text+after);else splice.push(row('bullet',after));
     rows.splice(at,1,...splice);const last=splice.at(-1);render(last.id,Math.max(0,last.text.length-after.length));
@@ -125,8 +125,15 @@ export function createLoreEditor({form,field,dialog}){
  function removeHeading(){
   const at=index(editTarget);if(at<0)return;rows.splice(at,1);headingDialog.close();pad();const next=rows.slice(at).find(x=>x.kind==='bullet')??rows.find(x=>x.kind==='bullet');render(next?.id??null);
  }
+ function capitalizeHeadingInput(){
+  const original=headingInput.value,next=capitalizeLoreBullet(original);if(original===next)return;
+  const start=headingInput.selectionStart,end=headingInput.selectionEnd,first=original.search(/\p{L}/u),delta=next.length-original.length;
+  headingInput.value=next;headingInput.setSelectionRange(start+(start>first?delta:0),end+(end>first?delta:0));
+ }
+ headingInput.addEventListener('input',e=>{if(!e.isComposing)capitalizeHeadingInput();});
+ headingInput.addEventListener('compositionend',capitalizeHeadingInput);
  headingForm.onsubmit=e=>{
-  e.preventDefault();const text=headingInput.value.trim();if(!text){headingInput.value='';headingInput.reportValidity();return;}
+  e.preventDefault();const text=capitalizeLoreBullet(headingInput.value.trim());if(!text){headingInput.value='';headingInput.reportValidity();return;}
   if(editTarget!==null){const r=rows[index(editTarget)];if(r)r.text=text;headingDialog.close();render();return;}
   const at=index(insertTarget),r=rows[at],heading=row('heading',text),next=row('bullet',r?.text.slice(insertPos)??'');
   if(r){setBullet(r,r.text.slice(0,insertPos));if(r.text.trim())rows.splice(at+1,0,heading,next);else rows.splice(at,1,heading,next);}else rows.push(heading,next);
