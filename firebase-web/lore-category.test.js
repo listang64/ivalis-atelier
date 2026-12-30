@@ -479,3 +479,13 @@ test('large rewritten descriptions avoid quadratic diff allocations and keep exa
  const result=nextLoreReview({title:'Lore',details:before},{title:'Lore',details:after},{},'nico');
  assert.equal(result.ben.details.length,after.length);assert.equal(result.nico.details.length,after.length);assert.ok(result.ben.details.startsWith('000000'));assert.ok(result.ben.details.endsWith('0000'));assert.ok(result.ben.details.includes('1'));assert.ok(!result.nico.details.includes('1'));
 });
+
+test('optional race references also compose world, creature and empty-place image prompts',async()=>{
+ const {loreImagePrompt,loreRaces,loreRaceAnatomy}=await import('./lore-prompt.js');
+ const idea={category:'world',title:'Marché',details:'Marchands de Vargens'},race=loreRaces.find(r=>r.name==='Vargen');
+ assert.doesNotMatch(loreImagePrompt(idea),/RACE DE RÉFÉRENCE/);
+ const world=loreImagePrompt(idea,{race});
+ assert.match(world,/RACE DE RÉFÉRENCE : Vargen/);assert.ok(world.includes(loreRaceAnatomy(race)));assert.doesNotMatch(world,/PORTRAIT IVALIS/);
+ const creature=loreImagePrompt({...idea,category:'monsters'},{race,raceText:'Des yeux ambrés.'});assert.match(creature,/Des yeux ambrés\./);assert.match(creature,/CRÉATURE IVALIS/);assert.match(creature,/ni transformer une créature d’une autre espèce/);
+ const place=loreImagePrompt({...idea,is_place:true},{race});assert.match(place,/RACE DE RÉFÉRENCE : Vargen/);assert.ok(place.includes(loreRaceAnatomy(race)));assert.match(place,/ne représenter aucun membre de cette race/);assert.match(place,/Aucun personnage ni personne/);
+});

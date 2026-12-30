@@ -220,9 +220,10 @@ function mountLore(){
  detail.addEventListener('close',()=>{if(promptDialog.open)promptDialog.close();if(imageNeedsRefresh)void refresh();});
  function openLorePrompt(i){if(promptDialog.open||sending||imageJobLocked(i.id))return;promptIdea=i;promptDraft=loreIdeaPromptText(i);promptRace=null;promptRaceDraft='';promptProfile=localImageProfile();promptReference=null;promptDialog.showModal();if(i.category==='characters')choosePromptRace();else editPrompt();}
  function choosePromptRace(){
-  promptTitle.textContent='Choisir la race';const grid=el('div',null,'lore-prompt-races');
+  const required=promptIdea.category==='characters';promptTitle.textContent='Choisir la race';const grid=el('div',null,'lore-prompt-races');
   for(const race of loreRaces){const choice=button(race.name,()=>{if(promptRace!==race){promptRace=race;promptRaceDraft=loreRaceAnatomy(race);}editPrompt();});if(promptRace===race)choice.classList.add('active');grid.append(choice);}
-  promptBody.replaceChildren(el('p','Sélectionne la race du personnage. Sa description et son anatomie seront ajoutées au prompt.','lore-byline'),grid,button('Annuler',()=>promptDialog.close(),'lore-prompt-back'));
+  const explanation=required?'Sélectionne la race du personnage. Sa description et son anatomie seront ajoutées au prompt.':'Choisis une race de référence à joindre à cette illustration. Sa description sera ajoutée au prompt.';
+  promptBody.replaceChildren(el('p',explanation,'lore-byline'),grid,button(required&&!promptRace?'Annuler':'← Revenir au prompt',()=>{if(required&&!promptRace)promptDialog.close();else editPrompt();},'lore-prompt-back'));
   grid.firstElementChild?.focus({preventScroll:true});
  }
  function composedPrompt(){return loreImagePrompt(promptIdea,{ideaText:promptDraft,race:promptRace,raceText:promptRaceDraft,style:promptProfile?.style,reference:!!promptReference});}
@@ -236,6 +237,11 @@ function mountLore(){
  function editPrompt(){
   promptTitle.textContent='Créer une image';const desc=el('p','Retire les passages inutiles pour l’illustration. L’idée originale ne sera pas modifiée.','lore-byline'),label=el('label','Texte à illustrer'),draft=el('textarea');draft.id='lorePromptText';draft.rows=10;draft.value=promptDraft;draft.oninput=()=>{promptDraft=draft.value;};label.append(draft);
   const items=[desc,label];
+  if(promptIdea.category!=='characters'){
+   const raceActions=el('div',null,'lore-prompt-race-actions'),attach=button(promptRace?'Changer la race':'＋ Joindre une race',choosePromptRace,'lore-prompt-race-add');attach.id='lorePromptAddRace';raceActions.append(attach);
+   if(promptRace){const remove=button('Retirer la race',()=>{promptRace=null;promptRaceDraft='';editPrompt();});remove.id='lorePromptRemoveRace';raceActions.append(remove);}
+   items.push(raceActions);
+  }
   if(promptRace){const box=el('details',null,'lore-prompt-race-description'),summary=el('summary','Race : '+promptRace.name+' · description intégrée'),raceLabel=el('label','Description de la race (ajustable)'),field=el('textarea');field.rows=5;field.id='lorePromptRaceText';field.value=promptRaceDraft;field.oninput=()=>{promptRaceDraft=field.value;};raceLabel.append(field);box.append(summary,raceLabel);items.push(box);}
   if(promptIdea.is_place===true)items.push(el('p','📍 Lieu : aucun personnage ne sera demandé dans l’image.','lore-prompt-place'));
   const info=el('p',null,'lore-byline'),notice=el('p',null,'lore-prompt-status');notice.setAttribute('role','status');
@@ -269,7 +275,7 @@ function mountLore(){
    const prompt=composedPrompt(),{model,quality}=currentProfile(),reference=promptReference;promptDialog.close();void imageJobs.start(idea,{key,prompt,size:imageSize(idea),model,quality,reference});
   },'primary');
   copy.id='lorePromptCopy';gen.id='lorePromptGenerate';if(promptIdea.state!=='active')gen.hidden=true;
-  const back=button(promptRace?'← Race':'Annuler',()=>{if(promptRace)choosePromptRace();else promptDialog.close();},'lore-prompt-back');
+  const back=button(promptIdea.category==='characters'?'← Race':'Annuler',()=>{if(promptIdea.category==='characters')choosePromptRace();else promptDialog.close();},'lore-prompt-back');
   controls.append(back,copy,gen);items.push(info,notice,controls);promptBody.replaceChildren(...items);draft.focus({preventScroll:true});
  }
  // Persistent non-modal progress, visible even outside the Lore tab.

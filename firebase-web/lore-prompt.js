@@ -27,11 +27,16 @@ export function loreImagePrompt(idea,{ideaText=loreIdeaPromptText(idea),race=nul
   art,
   'CE N’EST PAS UNE PHOTOGRAPHIE : aucun rendu 3D, photoréaliste, photographique ou de capture de jeu vidéo. Conserver une esthétique d’animation 2D haut de gamme. Aucun texte, titre, logo ou inscription.'
  ];
- const raceBlock=character&&race?[
+ const anatomy=raceText??loreRaceAnatomy(race);
+ const raceBlock=!race?[]:character?[
   'RACE DU PERSONNAGE : '+race.name,
-  ...((raceText??loreRaceAnatomy(race))?['ANATOMIE OBLIGATOIRE — '+race.name+' : '+(raceText??loreRaceAnatomy(race))]:[]),
+  ...(anatomy?['ANATOMIE OBLIGATOIRE — '+race.name+' : '+anatomy]:[]),
   'Respecte exactement la morphologie, les proportions, le visage, la peau et les attributs de cette race. Aucun métissage ni attribut d’une autre espèce. Adapte les vêtements à cette anatomie.'
- ]:[];
+ ]:[
+  'RACE DE RÉFÉRENCE : '+race.name,
+  ...(anatomy?['DESCRIPTION DE LA RACE — '+race.name+' : '+anatomy]:[]),
+  place?'Contexte culturel et visuel uniquement : ne représenter aucun membre de cette race, aucun personnage ni aucune créature. La contrainte de lieu sans habitants est prioritaire.':'Utiliser cette description pour les individus de cette race explicitement présents dans le sujet, ou pour adapter les objets et le décor à leur morphologie si le sujet le demande. Ne pas ajouter de personnage absent du sujet, ni transformer une créature d’une autre espèce ; le sujet à illustrer prime.'
+ ];
  const staging=place?[
   'CONTRAINTE IMPÉRATIVE — ILLUSTRATION DE LIEU :',
   'Créer un décor d’Antiquité fantastique gréco-romaine, avec une lumière ivoire dans les zones claires, sans voile jaune ni sépia. Image horizontale panoramique, composition naturelle et équilibrée, sans zone réservée au texte. Conserver une marge périphérique, aucun élément important coupé.',
