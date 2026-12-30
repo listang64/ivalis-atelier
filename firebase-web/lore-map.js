@@ -78,10 +78,10 @@ export function createLoreImageJobs({checkCloud,generate,upload,onChange=()=>{}}
   set(j,'uploading','Envoi vers Cloudinary');const result=await upload(j.idea,j.blob);
   j.blob=null;set(j,'done',result.cloudDeleted===false?'Image enregistrée ; nettoyage de l’ancienne en attente.':'Image enregistrée.');
  }
- async function start(idea,{key,prompt,size,model,quality,reference=null,file=null}={}){
+ async function start(idea,{key,prompt,size,model,quality,reference=null,raceReference=null,file=null}={}){
   if(idea.state!=='active'||pending(jobs.get(idea.id))||jobs.get(idea.id)?.blob)return false;
   const j={id:idea.id,idea:{...idea},state:'checking',message:'Vérification de Cloudinary',blob:file};jobs.set(j.id,j);onChange(j);
-  try{await checkCloud(j.idea);if(!file){set(j,'generating','Génération en cours');j.blob=await generate({key,prompt,size,model,quality,reference});}await save(j);return true;}
+  try{await checkCloud(j.idea);if(!file){set(j,'generating','Génération en cours');j.blob=await generate({key,prompt,size,model,quality,reference,raceReference});}await save(j);return true;}
   catch(e){fail(j,e);return false;}
  }
  async function retry(id,latest){
@@ -183,7 +183,7 @@ function mountLore(){
  for(const [name,label,type] of [['cloud','Nom du cloud','text'],['key','Clé API','text'],['secret','Secret API','password']]){const l=el('label',label),input=el('input');input.name=name;input.type=type;input.required=true;input.autocomplete='off';input.spellcheck=false;l.append(input);configForm.append(l);}
  const configActions=el('div',null,'lore-image-actions'),configSave=el('button','Connecter','primary');configSave.type='submit';configActions.append(button('Annuler',()=>{if(!configSave.disabled)configDialog.close();}),configSave);configForm.append(configStatus,configActions);configDialog.append(configForm);document.body.append(configDialog);
  configDialog.addEventListener('close',()=>{configForm.reset();configStatus.textContent='';});configDialog.addEventListener('cancel',e=>{if(configSave.disabled)e.preventDefault();});
- async function imageRequest(path,options={}){const res=await fetch('/api/lore-image/'+path,{...options,cache:'no-store',signal:AbortSignal.timeout(60000)});if(!res.ok){const data=await res.json().catch(()=>null);throw Error(data?.error||'Service d’images indisponible.');}return res;}
+ async function imageRequest(path,options={}){const res=await fetch('/api/lore-image/'+path,{...options,cache:'no-store',signal:AbortSignal.timeout(60000)});if(!res.ok){const data=await res.json().catch(()=>null);throw Object.assign(Error(data?.error||'Service d’images indisponible.'),{status:res.status});}return res;}
  // Map badges are siblings rather than nested interactive buttons, with a
  // screen-space preview so the image never inherits the graph's zoom.
  const mapPreview=el('dialog',null,'lore-map-photo-preview'),mapPreviewTitle=el('strong'),mapPreviewImage=el('img'),mapPreviewStatus=el('span','Chargement…','lore-byline');
@@ -218,6 +218,10 @@ function mountLore(){
  // Profiles are shared through authenticated Firestore; no browser-local copy
  // can silently override a newer edit by the other member.
  async function raceRequest(race,sex,method='GET',body){const r=await fetch('/api/lore-races/'+loreRaceKey(race,sex),{method,cache:'no-store',...(body?{body:JSON.stringify(body)}:{})});const value=await r.json();if(!r.ok)throw Error(value?.error||'Impossible de charger le descriptif.');return value;}
+ const raceImagePath=(race,sex)=>'race/'+loreRaceKey(race,sex);
+ // null: no image for this race and sex (or Cloudinary not connected yet).
+ async function raceImage(race,sex){try{return await (await imageRequest(raceImagePath(race,sex))).blob();}catch(e){if([404,428].includes(e.status))return null;throw e;}}
+ function raceImageNode(blob,race,sex){const img=el('img',null,'lore-race-image'),url=URL.createObjectURL(blob);img.alt='Image de référence : '+race.name+' · '+raceSexLabel(sex);img.onload=img.onerror=()=>URL.revokeObjectURL(url);img.src=url;return img;}
  const raceSettings=el('dialog',null,'lore-race-settings'),raceSettingsTitle=el('h2','Races'),raceSettingsHeader=el('header'),raceSettingsClose=button('×',()=>closeRaceSettings(),'lore-detail-icon'),raceSettingsBody=el('div',null,'lore-prompt-body');
  raceSettings.id='atelierRaceDialog';raceSettingsTitle.id='atelierRaceTitle';raceSettings.setAttribute('aria-labelledby',raceSettingsTitle.id);raceSettingsClose.setAttribute('aria-label','Fermer');raceSettingsHeader.append(raceSettingsTitle,raceSettingsClose);raceSettings.append(raceSettingsHeader,raceSettingsBody);document.body.append(raceSettings);
  const raceSettingsOpen=button('Races',()=>{const settings=$('atelierSettings');if(settings)settings.open=false;raceSettings.showModal();void loadRaceSettings(loreRaces[0],'male');});raceSettingsOpen.id='atelierRaces';raceSettingsOpen.setAttribute('aria-haspopup','dialog');$('settingsPanel')?.insertBefore(raceSettingsOpen,$('accessLogout'));
@@ -237,13 +241,26 @@ function mountLore(){
   try{const profile=await raceRequest(race,sex);if(seq!==raceSettingsSequence||!raceSettings.open)return;raceSettingsRev=profile.rev;raceSettingsSaved=profile.description;
    const label=el('label',race.name+' · '+raceSexLabel(sex)),field=el('textarea');field.id='atelierRaceDescription';field.rows=12;field.value=profile.description;field.placeholder='Aucun descriptif spécifique pour le moment.';label.append(field);raceSettingsField=field;
    const actions=el('div',null,'lore-prompt-buttons'),reset=button('Descriptif du jeu',()=>{field.value=loreRaceAnatomy(race);status.textContent='Descriptif de base restauré dans le brouillon. Enregistre pour le conserver.';}),save=button('Enregistrer',async()=>{if(raceSettingsBusy)return;raceSettingsBusy=true;save.disabled=true;reset.disabled=true;field.readOnly=true;status.textContent='Enregistrement…';try{const next=await raceRequest(race,sex,'PUT',{description:field.value,rev:raceSettingsRev});if(seq!==raceSettingsSequence)return;raceSettingsRev=next.rev;raceSettingsSaved=next.description;status.textContent='Descriptif enregistré.';}catch(e){if(seq===raceSettingsSequence)status.textContent=e.message;}finally{if(seq===raceSettingsSequence){raceSettingsBusy=false;save.disabled=false;reset.disabled=false;field.readOnly=false;}}},'primary');
-   save.id='atelierRaceSave';actions.append(reset,save);status.textContent='';raceSettingsBody.append(label,actions);
+   save.id='atelierRaceSave';actions.append(reset,save);status.textContent='';raceSettingsBody.append(label,actions,raceImageSettings(race,sex,seq));
   }catch(e){if(seq===raceSettingsSequence&&raceSettings.open){status.textContent=e.message;raceSettingsBody.append(button('Réessayer',()=>void loadRaceSettings(race,sex,true)));}}
  }
+ // Saved at once, independently of the text: replacing overwrites the old file on Cloudinary.
+ function raceImageSettings(race,sex,seq){
+  const box=el('section',null,'lore-settings-section'),view=el('div'),status=el('p',null,'lore-prompt-status'),buttons=el('div',null,'lore-prompt-buttons'),current=()=>seq===raceSettingsSequence;status.setAttribute('role','status');
+  const picker=el('input');picker.type='file';picker.accept='image/*';picker.hidden=true;
+  const add=button('Joindre une image',()=>{picker.value='';picker.click();}),remove=button('Supprimer l’image',()=>{if(window.confirm('Supprimer définitivement cette image de l’Atelier et de Cloudinary ?'))void run('Suppression de l’image…',async()=>{await imageRequest(raceImagePath(race,sex),{method:'DELETE'});show(null);return 'Image supprimée.';});});
+  const retry=button('Réessayer',()=>void load());add.id='atelierRaceImageAdd';remove.id='atelierRaceImageRemove';
+  const show=blob=>{view.replaceChildren(...(blob?[raceImageNode(blob,race,sex)]:[]));add.textContent=blob?'Remplacer l’image':'Joindre une image';add.hidden=false;remove.hidden=!blob;retry.hidden=true;};
+  async function run(message,work){if(raceSettingsBusy)return;raceSettingsBusy=true;add.disabled=remove.disabled=true;imageProgress(status,message,true);try{const done=await work();if(current())status.textContent=done;}catch(e){if(current())status.textContent=e.message;}finally{if(current()){raceSettingsBusy=false;add.disabled=remove.disabled=false;}}}
+  picker.onchange=()=>{const file=picker.files?.[0];if(file)void run('Envoi vers Cloudinary…',async()=>{const prepared=await prepareImage(file);await imageRequest(raceImagePath(race,sex),{method:'POST',headers:{'Content-Type':prepared.type},body:prepared});show(prepared);return 'Image enregistrée.';});};
+  async function load(){add.hidden=remove.hidden=retry.hidden=true;imageProgress(status,'Chargement de l’image…',true);try{const blob=await raceImage(race,sex);if(!current())return;show(blob);status.textContent='';}catch(e){if(current()){status.textContent=e.message;retry.hidden=false;}}}
+  buttons.append(retry,remove,add);box.append(el('h3','Image de référence'),el('p','Envoyée à l’IA avec le descriptif quand cette race est choisie.','lore-byline'),view,status,buttons,picker);void load();return box;
+ }
+ let promptRaceImage=null,promptRaceImageOn=false;
  let promptIdea=null,promptDraft='',promptRace=null,promptSex=null,promptRaceDraft='',promptProfile=null,promptReference=null,promptRaceSequence=0;
- promptDialog.addEventListener('close',()=>{if(promptDialog.open)return;promptRaceSequence++;promptIdea=promptRace=promptSex=promptProfile=promptReference=null;promptDraft=promptRaceDraft='';promptBody.replaceChildren();});
+ promptDialog.addEventListener('close',()=>{if(promptDialog.open)return;promptRaceSequence++;promptIdea=promptRace=promptSex=promptRaceImage=promptProfile=promptReference=null;promptDraft=promptRaceDraft='';promptBody.replaceChildren();});
  detail.addEventListener('close',()=>{if(promptDialog.open)promptDialog.close();if(imageNeedsRefresh)void refresh();});
- function openLorePrompt(i){if(promptDialog.open||sending||imageJobLocked(i.id))return;promptIdea=i;promptDraft=loreIdeaPromptText(i);promptRace=null;promptSex=null;promptRaceDraft='';promptProfile=localImageProfile();promptReference=null;promptDialog.showModal();if(i.category==='characters')choosePromptRace();else editPrompt();}
+ function openLorePrompt(i){if(promptDialog.open||sending||imageJobLocked(i.id))return;promptIdea=i;promptDraft=loreIdeaPromptText(i);promptRace=null;promptSex=null;promptRaceImage=null;promptRaceDraft='';promptProfile=localImageProfile();promptReference=null;promptDialog.showModal();if(i.category==='characters')choosePromptRace();else editPrompt();}
  function choosePromptRace(){
   const required=promptIdea.category==='characters';promptTitle.textContent='Choisir la race';const grid=el('div',null,'lore-prompt-races');
   promptRaceSequence++;
@@ -257,17 +274,18 @@ function mountLore(){
   for(const [sex,label] of loreRaceSexes){const choice=button(label,async()=>{
    if(promptRace===race&&promptSex===sex){editPrompt();return;}
    const seq=++promptRaceSequence;for(const b of choices.children)b.disabled=true;status.textContent='Chargement du descriptif…';
-   try{const profile=await raceRequest(race,sex);if(seq!==promptRaceSequence||!promptDialog.open)return;promptRace=race;promptSex=sex;promptRaceDraft=profile.description;editPrompt();}
+   try{const [profile,picture]=await Promise.all([raceRequest(race,sex),raceImage(race,sex)]);if(seq!==promptRaceSequence||!promptDialog.open)return;promptRace=race;promptSex=sex;promptRaceImage=picture;promptRaceImageOn=!!picture&&promptIdea.is_place!==true;promptRaceDraft=profile.description;editPrompt();}
    catch(e){if(seq===promptRaceSequence&&promptDialog.open){status.textContent=e.message;for(const b of choices.children)b.disabled=false;}}
   });choice.classList.toggle('active',promptRace===race&&promptSex===sex);choices.append(choice);}
   promptBody.replaceChildren(el('p','Choisis le descriptif à utiliser, tel qu’enregistré dans les réglages Races.','lore-byline'),choices,status,button('← Races',choosePromptRace,'lore-prompt-back'));
  }
- function composedPrompt(){return loreImagePrompt(promptIdea,{ideaText:promptDraft,race:promptRace,sex:promptSex,raceText:promptRaceDraft,style:promptProfile?.style,reference:!!promptReference});}
+ function composedPrompt(){return loreImagePrompt(promptIdea,{ideaText:promptDraft,race:promptRace,sex:promptSex,raceText:promptRaceDraft,style:promptProfile?.style,reference:!!promptReference,raceReference:!!joinedRaceImage()});}
+ const joinedRaceImage=()=>promptRace&&promptRaceImageOn?promptRaceImage:null;
  async function copyPreparedPrompt(text,notice){
   let copied=false;
   try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);copied=true;}}catch{}
   if(!copied){const field=el('textarea',null,'lore-copy-field');field.value=text;field.readOnly=true;promptDialog.append(field);field.focus();field.select();field.setSelectionRange(0,text.length);try{copied=document.execCommand('copy');}catch{}finally{field.remove();}}
-  if(copied){const hasReference=!!promptReference;promptDialog.close();$('loreDetailStatus').textContent=hasReference?'Prompt copié. Joins aussi ton image de référence à la génération.':'Prompt complet copié dans le presse-papier.';}
+  if(copied){const hasReference=!!(promptReference||joinedRaceImage());promptDialog.close();$('loreDetailStatus').textContent=hasReference?'Prompt copié. Joins aussi l’image de la race ou de référence à la génération.':'Prompt complet copié dans le presse-papier.';}
   else{notice.textContent='Copie automatique indisponible : sélectionne et copie le prompt ci-dessous.';const manual=el('textarea');manual.readOnly=true;manual.value=text;manual.rows=8;manual.setAttribute('aria-label','Prompt complet à copier');promptBody.append(manual);manual.focus();manual.select();}
  }
  function editPrompt(){
@@ -275,10 +293,12 @@ function mountLore(){
   const items=[desc,label];
   if(promptIdea.category!=='characters'){
    const raceActions=el('div',null,'lore-prompt-race-actions'),attach=button(promptRace?'Changer la race':'＋ Joindre une race',choosePromptRace,'lore-prompt-race-add');attach.id='lorePromptAddRace';raceActions.append(attach);
-   if(promptRace){const remove=button('Retirer la race',()=>{promptRace=null;promptSex=null;promptRaceDraft='';editPrompt();});remove.id='lorePromptRemoveRace';raceActions.append(remove);}
+   if(promptRace){const remove=button('Retirer la race',()=>{promptRace=null;promptSex=null;promptRaceImage=null;promptRaceDraft='';editPrompt();});remove.id='lorePromptRemoveRace';raceActions.append(remove);}
    items.push(raceActions);
   }
-  if(promptRace){const box=el('details',null,'lore-prompt-race-description'),summary=el('summary','Race : '+promptRace.name+' · '+raceSexLabel(promptSex)+' · description intégrée'),raceLabel=el('label','Description de la race (ajustable)'),field=el('textarea');field.rows=5;field.id='lorePromptRaceText';field.value=promptRaceDraft;field.oninput=()=>{promptRaceDraft=field.value;};raceLabel.append(field);box.append(summary,raceLabel);items.push(box);}
+  if(promptRace){const box=el('details',null,'lore-prompt-race-description'),summary=el('summary','Race : '+promptRace.name+' · '+raceSexLabel(promptSex)+' · description intégrée'),raceLabel=el('label','Description de la race (ajustable)'),field=el('textarea');field.rows=5;field.id='lorePromptRaceText';field.value=promptRaceDraft;field.oninput=()=>{promptRaceDraft=field.value;};raceLabel.append(field);box.append(summary,raceLabel);items.push(box);
+   if(promptRaceImage){const line=el('label',null,'lore-prompt-race-image'),check=el('input');check.type='checkbox';check.id='lorePromptRaceImage';check.checked=promptRaceImageOn;check.onchange=()=>{promptRaceImageOn=check.checked;};line.append(check,raceImageNode(promptRaceImage,promptRace,promptSex),el('span','Joindre l’image de la race'));items.push(line);}
+  }
   if(promptIdea.is_place===true)items.push(el('p','📍 Lieu : aucun personnage ne sera demandé dans l’image.','lore-prompt-place'));
   const info=el('p',null,'lore-byline'),notice=el('p',null,'lore-prompt-status');notice.setAttribute('role','status');
   const currentProfile=()=>imageProfileFor(promptIdea,promptProfile);
@@ -308,7 +328,7 @@ function mountLore(){
    const key=localImageKey();if(!key){notice.textContent='Ajoute ta clé OpenAI dans les réglages.';$('atelierOpenAIKey')?.click();return;}
    const idea={...promptIdea};if(imageJobLocked(idea.id)){notice.textContent='Une image est déjà en cours pour cette idée.';return;}
    if(idea.image_asset&&!window.confirm('Générer une nouvelle image et remplacer automatiquement l’illustration actuelle de « '+idea.title+' » ?'))return;
-   const prompt=composedPrompt(),{model,quality}=currentProfile(),reference=promptReference;promptDialog.close();void imageJobs.start(idea,{key,prompt,size:imageSize(idea),model,quality,reference});
+   const prompt=composedPrompt(),{model,quality}=currentProfile(),reference=promptReference,raceReference=joinedRaceImage();promptDialog.close();void imageJobs.start(idea,{key,prompt,size:imageSize(idea),model,quality,reference,raceReference});
   },'primary');
   copy.id='lorePromptCopy';gen.id='lorePromptGenerate';if(promptIdea.state!=='active')gen.hidden=true;
   const back=button(promptIdea.category==='characters'?'← Race':'Annuler',()=>{if(promptIdea.category==='characters')choosePromptRace();else promptDialog.close();},'lore-prompt-back');

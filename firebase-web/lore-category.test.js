@@ -499,3 +499,17 @@ test('race profiles offer every Ivalis race by sex and compose the selected shar
  assert.match(result,/RACE DU PERSONNAGE : Vargen/);assert.match(result,/SEXE DE RÉFÉRENCE : Femelle/);assert.match(result,/Description femelle personnalisée/);assert.doesNotMatch(result,/constituent|ANATOMIE OBLIGATOIRE — Vargen : Les Vargens/);
  const world=loreImagePrompt({title:'Test',details:'Marché',category:'world'},{race,sex:'male',raceText:'Descriptif mâle'});assert.match(world,/SEXE DE RÉFÉRENCE : Mâle/);assert.match(world,/Descriptif mâle/);
 });
+
+test('the race image is sent to OpenAI before the style reference, and the prompt says what each one is for',async()=>{
+ const {generateLoreImage}=await import('./openai-image.js'),{loreImagePrompt,loreRaces}=await import('./lore-prompt.js');
+ const blob=type=>new Blob([new Uint8Array([1])],{type}),names=[];
+ const request=async(url,options)=>{assert.equal(url,'https://api.openai.com/v1/images/edits');names.push(options.body.getAll('image[]').map(f=>f.name));return Response.json({data:[{b64_json:'iVBORw0KGgo='}]});};
+ await generateLoreImage({key:'fake',prompt:'x',size:'1024x1024',raceReference:blob('image/webp')},request);
+ await generateLoreImage({key:'fake',prompt:'x',size:'1024x1024',raceReference:blob('image/webp'),reference:blob('image/png')},request);
+ assert.deepEqual(names,[['race.webp'],['race.webp','reference.png']]);
+ const race=loreRaces.find(r=>r.name==='Vargen'),idea={category:'characters',title:'Test',details:'Portrait'},one=loreImagePrompt(idea,{race,sex:'femelle',raceReference:true});
+ assert.match(one,/IMAGE DE LA RACE JOINTE : elle montre un exemple de la race Vargen, femelle/);assert.doesNotMatch(one,/première image|IMAGE DE RÉFÉRENCE JOINTE/);
+ const two=loreImagePrompt(idea,{race,raceReference:true,reference:true});assert.match(two,/RACE JOINTE \(première image\)/);assert.match(two,/RÉFÉRENCE JOINTE \(seconde image\)/);
+ assert.doesNotMatch(loreImagePrompt(idea,{race}),/IMAGE DE LA RACE/);assert.doesNotMatch(loreImagePrompt({...idea,category:'world'},{raceReference:true}),/IMAGE DE LA RACE/);
+ assert.match(loreImagePrompt({...idea,is_place:true},{race,raceReference:true}),/ne représenter aucun être vivant/);
+});

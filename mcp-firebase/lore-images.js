@@ -19,8 +19,13 @@ async function getConfig(store,env){const row=await store.get('lore_image_settin
 async function readLimited(request,limit){const len=Number(request.headers.get('Content-Length')||0);must(!len||len<=limit,'Fichier trop volumineux.',413);must(request.body,'Fichier manquant.');const reader=request.body.getReader(),chunks=[];let total=0;try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.length;must(total<=limit,'Fichier trop volumineux.',413);chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}const data=new Uint8Array(total);let off=0;for(const c of chunks){data.set(c,off);off+=c.length;}return data;}
 function imageType(b){if(b.length>=12&&b[0]===255&&b[1]===216&&b[2]===255)return'image/jpeg';if(b.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v))return'image/png';if(b.length>=12&&dec.decode(b.slice(0,4))==='RIFF'&&dec.decode(b.slice(8,12))==='WEBP')return'image/webp';return null;}
 const publicId=(id,asset)=>'ivalis-atelier/lore/'+id+'/'+asset;
+// One fixed Cloudinary slot per race and sex: a new image overwrites the old
+// file, so nothing obsolete can remain and no metadata has to be stored.
+const raceId=/^(humain|ondari|vargen|ankylar|ophior|gob|ethere)_(male|femelle)$/,racePublicId=id=>'ivalis-atelier/races/'+id;
+async function raceVersion(c,id,fetcher){const res=await fetcher('https://api.cloudinary.com/v1_1/'+c.cloud+'/resources/image/authenticated/'+racePublicId(id),{headers:{Authorization:'Basic '+btoa(c.key+':'+c.secret)},redirect:'error'});if(res.status===404)return null;must(res.ok,'Image Cloudinary indisponible.',502);const {version}=await res.json();must(Number.isSafeInteger(version),'Image Cloudinary indisponible.',502);return version;}
 async function cloudPost(c,action,params,file,fetcher){const data={...params,timestamp:String(Math.floor(Date.now()/1000))};const sig=await digest(Object.keys(data).sort().map(k=>k+'='+data[k]).join('&')+c.secret);const body=new FormData();for(const [k,v] of Object.entries(data))body.append(k,v);body.append('api_key',c.key);body.append('signature',hex(sig));if(file)body.append('file',file,'illustration');const res=await fetcher('https://api.cloudinary.com/v1_1/'+c.cloud+'/image/'+action,{method:'POST',body,redirect:'error'});must(res.ok,'Cloudinary a refusé la demande. Vérifie la connexion et les limites du compte.',502);return res.json();}
-async function download(c,id,asset,small,fetcher){const path=(small?'c_limit,w_360,h_240':'c_limit,w_2400,h_2400')+'/v1/'+publicId(id,asset)+'.webp';const sig=bytesToB64(await digest(path+c.secret)).replaceAll('+','-').replaceAll('/','_').slice(0,8);const res=await fetcher('https://res.cloudinary.com/'+c.cloud+'/image/authenticated/s--'+sig+'--/'+path,{redirect:'error'});must(res.ok&&/^image\/(webp|jpeg|png)(?:;|$)/i.test(res.headers.get('Content-Type')??''),'Image Cloudinary indisponible.',502);return res;}
+const download=(c,id,asset,small,fetcher)=>downloadPath(c,(small?'c_limit,w_360,h_240':'c_limit,w_2400,h_2400')+'/v1/'+publicId(id,asset)+'.webp',fetcher);
+async function downloadPath(c,path,fetcher){const sig=bytesToB64(await digest(path+c.secret)).replaceAll('+','-').replaceAll('/','_').slice(0,8);const res=await fetcher('https://res.cloudinary.com/'+c.cloud+'/image/authenticated/s--'+sig+'--/'+path,{redirect:'error'});must(res.ok&&/^image\/(webp|jpeg|png)(?:;|$)/i.test(res.headers.get('Content-Type')??''),'Image Cloudinary indisponible.',502);return res;}
 // Persist the exact obsolete image before destroying it. If Cloudinary fails,
 // a later retry can finish safely without losing track of the old file.
 async function cleanupObsolete(store,c,id,fetcher){
@@ -41,7 +46,7 @@ async function cleanupObsolete(store,c,id,fetcher){
  return false;
 }
 export function loreImageHandler({authorize=resolveImageMember,fetcher=(...args)=>fetch(...args),newId=()=>crypto.randomUUID()}={}){return async(request,env)=>{
- const url=new URL(request.url),path=url.pathname,setting=path==='/api/lore-image/config',m=path.match(/^\/api\/lore-image\/([^/]+)$/);if(!setting&&!m)return null;
+ const url=new URL(request.url),path=url.pathname,setting=path==='/api/lore-image/config',race=path.match(/^\/api\/lore-image\/race\/([^/]+)$/),m=path.match(/^\/api\/lore-image\/([^/]+)$/);if(!setting&&!race&&!m)return null;
  const o=request.headers.get('Origin'),cors=o===origin?{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'GET, POST, DELETE, OPTIONS','Vary':'Origin'}:{};
  const headers={...cors,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
  const reply=(v,status=200)=>Response.json(v,{status,headers});
@@ -58,6 +63,19 @@ export function loreImageHandler({authorize=resolveImageMember,fetcher=(...args)
    const snapshot=await store.getVersioned('lore_image_settings','cloudinary');const old=snapshot?await unseal(snapshot.data.sealed,env):null;must(!old||old.cloud===c.cloud,'Conserve le même cloud pour ne pas perdre les illustrations existantes.',409);
    stage='Vérification des identifiants Cloudinary';const ping=await fetcher('https://api.cloudinary.com/v1_1/'+c.cloud+'/ping',{headers:{Authorization:'Basic '+btoa(c.key+':'+c.secret)},redirect:'error'});must(ping.ok&&(await ping.json()).status==='ok','Identifiants Cloudinary refusés.',400);
    stage='Enregistrement de la configuration';const sealed=await seal(c,env);await store.compareAndSet('lore_image_settings','cloudinary',{sealed},snapshot?.updateTime);return reply({configured:true,canConfigure:true});
+  }
+  if(race){
+   const id=race[1],pid=racePublicId(id);must(raceId.test(id),'Race introuvable.',404);
+   stage='Lecture de la configuration';const c=await getConfig(store,env);must(c,'Cloudinary doit être connecté une première fois par Nico.',428);
+   if(request.method==='GET'){
+    // The current version in the address avoids serving a replaced image from a cache.
+    const version=await raceVersion(c,id,fetcher);must(version!==null,'Aucune image pour cette race.',404);
+    const res=await downloadPath(c,'c_limit,w_1024,h_1024/v'+version+'/'+pid+'.webp',fetcher);return new Response(res.body,{headers:{...headers,'Content-Type':res.headers.get('Content-Type')}});
+   }
+   if(request.method==='DELETE'){const r=await cloudPost(c,'destroy',{public_id:pid,type:'authenticated',invalidate:'true'},null,fetcher);must(['ok','not found'].includes(r.result),'Cloudinary n’a pas confirmé la suppression.',502);return reply({removed:true});}
+   must(request.method==='POST','Action inconnue.',405);const b=await readLimited(request,max),type=imageType(b);must(type,'Utilise une image JPEG, PNG ou WebP.');
+   const uploaded=await cloudPost(c,'upload',{public_id:pid,type:'authenticated',format:'webp',overwrite:'true',invalidate:'true'},new Blob([b],{type}),fetcher);
+   must(uploaded.public_id===pid&&uploaded.type==='authenticated'&&uploaded.format==='webp','Cloudinary n’a pas confirmé le stockage privé.',502);return reply({saved:true},201);
   }
   stage='Lecture de l’idée';const id=m[1];must(uuid.test(id),'Idée introuvable.',404);let snapshot=await store.getVersioned('lore_ideas',id),idea=snapshot?.data;must(idea&&idea.state!=='deleted','Idée introuvable.',404);
   stage='Lecture de la configuration';const c=await getConfig(store,env);must(c,'Cloudinary doit être connecté une première fois par Nico.',428);

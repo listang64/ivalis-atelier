@@ -25,7 +25,7 @@ export const loreIdeaPromptText=idea=>[idea.title,lorePlainText(idea.details)].f
 // The game uses one shared artistic direction, then type-specific staging.
 // Keep the exact Ivalis visual brief as the common fallback, and allow the
 // current game directive to replace it explicitly, without accessing the game's private DB.
-export function loreImagePrompt(idea,{ideaText=loreIdeaPromptText(idea),race=null,raceText=null,sex=null,style=ivalisVisualStyle,reference=false}={}){
+export function loreImagePrompt(idea,{ideaText=loreIdeaPromptText(idea),race=null,raceText=null,sex=null,style=ivalisVisualStyle,reference=false,raceReference=false}={}){
  const place=idea.is_place===true,character=idea.category==='characters'&&!place,creature=idea.category==='monsters'&&!place;
  const art=String(style||'').trim()||ivalisVisualStyle;
  const styleBlock=[
@@ -58,6 +58,8 @@ export function loreImagePrompt(idea,{ideaText=loreIdeaPromptText(idea),race=nul
  ]:[
   'COMPOSITION IVALIS — illustration de concept art cohérente, sujet principal immédiatement lisible, détail et éclairage maîtrisés, composition libre et équilibrée, marge périphérique, sans zone réservée au texte.'
  ];
- const ref=reference?['IMAGE DE RÉFÉRENCE JOINTE : utiliser ses couleurs, son trait, ses aplats, ses ombres et sa finition comme référence de direction artistique uniquement. Ne pas recopier le sujet, le visage, la pose, le cadrage ou le décor de la référence ; représenter exclusivement le sujet décrit.']: [];
- return [...styleBlock,'Contexte de l’univers : Antique Fantastique (Mythic Ancient Fantasy, Antiquité Magique). Antiquité gréco-romaine et magie : bronze, cuir, lin, casques à cimier, chitons et capes. Jamais d’armure de plates médiévale, jamais d’arbalète ni d’arme à feu.',...raceBlock,'SUJET À ILLUSTRER :',ideaText.trim(),...ref,...staging].filter(Boolean).join('\n\n');
+ // Joined images are sent in this order: race first, then visual style.
+ const raceRef=race&&raceReference?['IMAGE DE LA RACE JOINTE'+(reference?' (première image)':'')+' : elle montre un exemple de la race '+race.name+(sexLabel?', '+sexLabel.toLowerCase():'')+'. '+(place?'En reprendre uniquement les matières, les motifs et les couleurs ; ne représenter aucun être vivant.':'En reprendre fidèlement la morphologie, les proportions, le visage, la peau ou le pelage et les attributs distinctifs pour les individus de cette race. '+(character?'':'Ne pas ajouter de personnage absent du sujet. ')+'Ne pas recopier son identité, sa pose, son cadrage, sa tenue, son décor ni son style de dessin.')]:[];
+ const ref=reference?['IMAGE DE RÉFÉRENCE JOINTE'+(raceRef.length?' (seconde image)':'')+' : utiliser ses couleurs, son trait, ses aplats, ses ombres et sa finition comme référence de direction artistique uniquement. Ne pas recopier le sujet, le visage, la pose, le cadrage ou le décor de la référence ; représenter exclusivement le sujet décrit.']: [];
+ return [...styleBlock,'Contexte de l’univers : Antique Fantastique (Mythic Ancient Fantasy, Antiquité Magique). Antiquité gréco-romaine et magie : bronze, cuir, lin, casques à cimier, chitons et capes. Jamais d’armure de plates médiévale, jamais d’arbalète ni d’arme à feu.',...raceBlock,'SUJET À ILLUSTRER :',ideaText.trim(),...raceRef,...ref,...staging].filter(Boolean).join('\n\n');
 }
