@@ -255,3 +255,22 @@ test('editor carries only a valid current rating; stale or assistant ratings are
  r=await get(m,path,'PUT',{title:'Carry rating',details:'Assistant edit',rev:4});assert.equal(r.vote_preserved,false);
  assert.equal((await get(n,path)).idea.vote_count,0);
 });
+
+test('existing world idea changes type without losing its identity, image, descendants or editor vote',async()=>{
+ const make=(title,category,parent_id)=>get(n,'/api/lore','POST',{title,category,details:'Test',rating:5,...(parent_id?{parent_id}:{})});
+ const root=await make('Region type','world'),idea=await make('Idea type','monsters',root.id),child=await make('Child type','world',idea.id);
+ const path='/api/lore/'+idea.id,doc='lore_ideas/'+idea.id,asset=crypto.randomUUID();
+ map.set(doc,{...map.get(doc),image_asset:asset});
+ await call(b,path,'PATCH',{action:'vote',rating:3});
+ const update=await get(n,path,'PUT',{title:'Idea type',details:'Test',category:'characters',rev:1});
+ assert.equal(update.changed,true);assert.equal(update.votes_reset,true);assert.equal(update.vote_preserved,true);
+ let row=(await get(n,'/api/lore')).ideas.find(i=>i.id===idea.id);
+ assert.equal(row.category,'characters');assert.equal(row.parent_id,root.id);assert.equal(row.image_asset,asset);assert.equal(row.own_rating,5);
+ const peer=await get(b,'/api/lore');assert.equal(peer.ideas.find(i=>i.id===child.id).parent_id,idea.id);assert.equal(peer.ideas.find(i=>i.id===idea.id).own_rating,null);assert.equal(peer.ideas.find(i=>i.id===idea.id).unread_idea,true);
+ assert.equal((await call(n,path,'PUT',{title:'Idea type',details:'Test',category:'other',rev:2})).status,400);
+ assert.equal((await call(n,path,'PUT',{title:'Idea type',details:'Test',category:'invalid',rev:2})).status,400);
+ assert.equal((await call(n,path,'PUT',{title:'Idea type',details:'Test',category:'world',rev:1})).status,409);
+ assert.equal((await get(n,path,'PUT',{title:'Idea type',details:'Test',category:'characters',rev:2})).changed,false);
+ assert.equal((await get(n,path,'PUT',{title:'Idea type',details:'Test',category:'world',rev:2})).changed,true);
+ const nucleus=await make('IVALIS','world');assert.equal((await call(n,'/api/lore/'+nucleus.id,'PUT',{title:'IVALIS',details:'Test',category:'monsters',rev:1})).status,400);
+});

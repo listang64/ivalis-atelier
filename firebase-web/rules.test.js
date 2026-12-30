@@ -211,3 +211,22 @@ test('chat retention waits for 30 and both readers; removes exactly ten and prot
  const m=createAPI(fakeStore(n),{role:'nico',uid:'nico-uid',includeComments:false,release:async()=>''});
  assert.equal((await call(m,path,'PATCH',{action:'chat_prune'})).status,404);
 });
+
+test('world type changes are permitted only for members within the same map, preserving connected ideas and vote rules',async()=>{
+ const make=async(title,category,parent_id)=>{const r=await call(a,'/api/lore','POST',{title,category,details:'Test',rating:5,...(parent_id?{parent_id}:{})});assert.equal(r.status,201,await r.clone().text());return (await r.json()).id;};
+ const root=await make('Type region','world'),id=await make('Type creature','monsters',root),child=await make('Type child','world',id),path='/api/lore/'+id;
+ await call(c,path,'PATCH',{action:'vote',rating:3});
+ const old=(await getDoc(doc(n,'lore_ideas',id))).data(),image_asset=crypto.randomUUID();
+ await assertSucceeds(setDoc(doc(n,'lore_ideas',id),{...old,image_asset,edit_rev:2}));
+ const row=(await getDoc(doc(n,'lore_ideas',id))).data(),next={...row,category:'characters',edit_rev:3,vote_round:1};
+ await assertFails(setDoc(doc(x,'lore_ideas',id),next));
+ await assertFails(setDoc(doc(n,'lore_ideas',id),{...next,category:'scenarios'}));
+ await assertFails(setDoc(doc(n,'lore_ideas',id),{...next,vote_round:0}));
+ const response=await call(a,path,'PUT',{title:row.title,details:row.details,category:'characters',rev:2});
+ assert.equal(response.status,200,await response.clone().text());assert.equal((await response.json()).vote_preserved,true);
+ const actual=(await getDoc(doc(b,'lore_ideas',id))).data();assert.equal(actual.category,'characters');assert.equal(actual.parent_id,root);assert.equal(actual.image_asset,image_asset);assert.equal((await getDoc(doc(b,'lore_ideas',child))).data().parent_id,id);
+ const peer=(await (await call(c,'/api/lore')).json()).ideas.find(i=>i.id===id);assert.equal(peer.own_rating,null);assert.equal(peer.unread_idea,true);
+ const own=(await (await call(a,'/api/lore')).json()).ideas.find(i=>i.id===id);assert.equal(own.own_rating,5);
+ const nucleus=await make('IVALIS','world'),nr=(await getDoc(doc(n,'lore_ideas',nucleus))).data();
+ await assertFails(setDoc(doc(n,'lore_ideas',nucleus),{...nr,category:'monsters',edit_rev:2,vote_round:1}));
+});
