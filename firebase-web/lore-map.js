@@ -41,6 +41,14 @@ function mountLore(){
  const enabledTypes=new Set(worldTypes);
  const visible=()=>location.hash==='#lore'&&!document.hidden;
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
+ // Exactly three decorative dots while an image operation is pending.
+ function imageProgress(node,text,loading=false){
+  node.textContent=loading?text.replace(/…$|\.{3}$/,''):text;
+  if(!loading)return;
+  const dots=el('span',null,'lore-image-wait-dots');dots.setAttribute('aria-hidden','true');
+  for(let n=0;n<3;n++)dots.append(el('span'));
+  node.append(dots);
+ }
  const reviewedText=(tag,value,mask,cls)=>{const n=el(tag,null,cls);for(const r of reviewRuns(value,mask))n.append(r.changed?el('span',r.text,'lore-review-change'):document.createTextNode(r.text));return n;};
  const button=(text,handler,cls)=>{const b=el('button',text,cls);b.type='button';b.addEventListener('click',handler);return b;};
  const spaceOption=el('div',null,'lore-spacing-option');spaceOption.hidden=true;const spaceButton=button('↔ Plus d’espace',()=>{spaceButton.setAttribute('aria-pressed',String(spaceButton.getAttribute('aria-pressed')!=='true'));spaceButton.classList.toggle('active',spaceButton.getAttribute('aria-pressed')==='true');},'lore-space-toggle');spaceButton.id='loreSpaceExtra';spaceButton.setAttribute('aria-pressed','false');spaceOption.append(spaceButton,el('small','Double le dégagement autour de la vignette.'));form.elements.details.closest('label').before(spaceOption);
@@ -157,7 +165,7 @@ function mountLore(){
    if(promptIdea.state!=='active'){notice.textContent='Restaure cette idée pour lui ajouter une image.';return;}
    const key=localImageKey();if(!key){notice.textContent='Ajoute ta clé OpenAI dans les réglages.';$('atelierOpenAIKey')?.click();return;}
    promptWorking=true;promptClose.disabled=true;for(const control of promptBody.querySelectorAll('button,textarea,summary')){if('disabled' in control)control.disabled=true;}
-   notice.textContent='Génération en cours…';gen.textContent='Génération…';
+   imageProgress(notice,'Génération en cours',true);gen.textContent='Génération…';
    try{generatedBlob=await generateLoreImage({key,prompt:composedPrompt(),size:imageSize(promptIdea)});generatedURL=URL.createObjectURL(generatedBlob);previewGenerated();}
    catch(e){notice.textContent=e.name==='TimeoutError'?'Délai dépassé. La demande peut avoir été facturée ; vérifie avant de relancer.':e.message||'La génération a échoué.';gen.textContent='Générer l’image';for(const control of promptBody.querySelectorAll('button,textarea'))control.disabled=false;}
    finally{promptWorking=false;promptClose.disabled=false;}
@@ -170,8 +178,8 @@ function mountLore(){
   promptTitle.textContent='Image générée';const photo=el('img',null,'lore-generated-preview');photo.src=generatedURL;photo.alt='Illustration générée de '+promptIdea.title;
   const note=el('p',promptIdea.image_asset?'En enregistrant, tu remplaceras l’illustration existante.':'Enregistre cette illustration directement dans la fiche.','lore-byline'),notice=el('p',null,'lore-prompt-status');notice.setAttribute('role','status');
   const actions=el('div',null,'lore-prompt-buttons'),back=button('← Modifier le prompt',()=>{if(promptWorking)return;clearGenerated();editPrompt();}),download=button('Télécharger',()=>{const a=el('a');a.href=generatedURL;a.download='Ivalis-'+promptIdea.title.replace(/[^\p{L}\p{N}-]+/gu,'-')+'.png';a.click();}),save=button(promptIdea.image_asset?'Remplacer l’image':'Enregistrer dans l’idée',async()=>{
-   if(promptWorking)return;promptWorking=true;promptClose.disabled=back.disabled=download.disabled=save.disabled=true;notice.textContent='Envoi vers Cloudinary…';
-   try{if(await attachImage(promptIdea,generatedBlob,msg=>{notice.textContent=msg;}))promptDialog.close();}
+   if(promptWorking)return;promptWorking=true;promptClose.disabled=back.disabled=download.disabled=save.disabled=true;imageProgress(notice,'Envoi vers Cloudinary',true);
+   try{if(await attachImage(promptIdea,generatedBlob,(msg,loading)=>imageProgress(notice,msg,loading)))promptDialog.close();}
    finally{promptWorking=false;promptClose.disabled=back.disabled=download.disabled=save.disabled=false;}
   },'primary');save.id='lorePromptSaveImage';actions.append(back,download,save);promptBody.replaceChildren(photo,note,notice,actions);
  }
@@ -247,8 +255,8 @@ function mountLore(){
   let source,url;try{try{source=await createImageBitmap(file);}catch{url=URL.createObjectURL(file);source=new Image();source.src=url;await source.decode();}const w=source.width||source.naturalWidth,h=source.height||source.naturalHeight,ratio=Math.min(1,2400/Math.max(w,h)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(w*ratio));canvas.height=Math.max(1,Math.round(h*ratio));canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.88));if(!blob||blob.size>8*1024*1024)throw Error();return blob;}catch{throw Error('Image non compatible. Essaie un JPEG, PNG ou WebP de moins de 8 Mo.');}finally{source?.close?.();if(url)URL.revokeObjectURL(url);}
  }
  async function connectCloudinary(){configForm.reset();configStatus.textContent='';configDialog.returnValue='';configDialog.showModal();const result=await new Promise(resolve=>{configDialog.addEventListener('close',()=>resolve(configDialog.returnValue==='connected'),{once:true});configForm.onsubmit=async e=>{e.preventDefault();configSave.disabled=true;configStatus.textContent='Vérification de la connexion…';const data=Object.fromEntries(new FormData(configForm));try{await imageRequest('config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});configDialog.close('connected');}catch(e){configStatus.textContent=e.message;}finally{configSave.disabled=false;}};});configDialog.returnValue='';return result;}
- async function attachImage(i,file,notify=()=>{}){if(sending)return false;const report=msg=>{$('loreDetailStatus').textContent=msg;notify(msg);};busy(true);report('Préparation de l’image…');try{const prepared=await prepareImage(file),state=await (await imageRequest('config')).json();if(!state.configured){if(!state.canConfigure)throw Error('Nico doit connecter Cloudinary une première fois.');const connected=await connectCloudinary();if(!connected){report('Ajout annulé.');return false;}}
-  report('Envoi vers Cloudinary…');const result=await (await imageRequest(i.id+'?rev='+i.edit_rev,{method:'POST',headers:{'Content-Type':prepared.type},body:prepared})).json();await refresh(true);report(result.cloudDeleted===false?'Illustration enregistrée ; ancien fichier en attente de suppression.':'Illustration enregistrée.');return true;
+ async function attachImage(i,file,notify=()=>{}){if(sending)return false;const report=(msg,loading=false)=>{imageProgress($('loreDetailStatus'),msg,loading);notify(msg,loading);};busy(true);report('Préparation de l’image',true);try{const prepared=await prepareImage(file),state=await (await imageRequest('config')).json();if(!state.configured){if(!state.canConfigure)throw Error('Nico doit connecter Cloudinary une première fois.');const connected=await connectCloudinary();if(!connected){report('Ajout annulé.');return false;}}
+  report('Envoi vers Cloudinary',true);const result=await (await imageRequest(i.id+'?rev='+i.edit_rev,{method:'POST',headers:{'Content-Type':prepared.type},body:prepared})).json();await refresh(true);report(result.cloudDeleted===false?'Illustration enregistrée ; ancien fichier en attente de suppression.':'Illustration enregistrée.');return true;
  }catch(e){report(e.message||'Impossible d’ajouter l’image.');return false;}finally{busy(false);}}
  async function removeImage(i){
   if(sending||!window.confirm('Supprimer définitivement cette illustration de l’Atelier et de Cloudinary ?'))return;

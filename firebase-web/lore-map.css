@@ -338,3 +338,11 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 #atelierOpenAIKeyDialog input{font-size:16px}
 #atelierOpenAIKeyDialog p{color:var(--muted);font-size:.87rem;line-height:1.5}
 @media(max-width:480px){#lorePromptDialog{padding:12px}.lore-prompt-buttons button{flex:1 1 44%;font-size:.88rem}.lore-prompt-buttons .lore-prompt-back{flex:1 1 100%;margin-right:0}#lorePromptText{min-height:120px;max-height:43dvh}}
+
+/* Waiting for the image provider or Cloudinary: three subtle bouncing lights. */
+.lore-image-wait-dots{display:inline-flex;align-items:center;gap:4px;margin-inline-start:8px;vertical-align:middle;line-height:1;height:14px}
+.lore-image-wait-dots>span{display:block;width:6px;height:6px;border-radius:50%;background:#c9b8ff;box-shadow:0 0 7px #b4a1ff99;animation:lore-image-wait-hop .95s ease-in-out infinite}
+.lore-image-wait-dots>span:nth-child(2){animation-delay:.14s}
+.lore-image-wait-dots>span:nth-child(3){animation-delay:.28s}
+@keyframes lore-image-wait-hop{0%,60%,100%{transform:translateY(0);opacity:.62}30%{transform:translateY(-5px);opacity:1}}
+@media(prefers-reduced-motion:reduce){.lore-image-wait-dots>span{animation:none;opacity:1}}
