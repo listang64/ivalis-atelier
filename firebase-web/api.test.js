@@ -182,3 +182,17 @@ test('thumb reactions are per-person and do not send a message or change votes',
  const muse=createAPI(store,{role:'nico',uid:'muse',includeComments:false,release:async()=>''});assert.equal((await react(muse,msg,true)).status,404);
  await call(n,path,'PATCH',{action:'archive'});assert.equal((await react(n,msg,true)).status,404);
 });
+
+test('open lore fiche fetches current peer changes and real vote round, not only chat',async()=>{
+ const p=await call(n,'/api/lore','POST',{category:'world',title:'Review fresh',details:'\u2063## Histoire\n• Première ligne.',rating:4}),id=(await p.json()).id,path='/api/lore/'+id;
+ await call(b,path,'PATCH',{action:'vote',rating:5});
+ const next='\u2063## Histoire\n• Première ligne étendue.\n• Nouvelle idée de Ben.';
+ const before=await get(n,path);assert.equal(before.idea.review,null);
+ assert.equal((await call(b,path,'PUT',{title:'Review fresh',details:next,rev:1})).status,200);
+ const after=await get(n,path);assert.equal(after.idea.details,next);assert.equal(after.idea.own_rating,null);assert.equal(after.idea.vote_round,1);
+ const start=next.indexOf('Nouvelle idée de Ben');assert.equal(after.idea.review.details.slice(start,start+'Nouvelle idée de Ben'.length),'1'.repeat('Nouvelle idée de Ben'.length));
+ assert.equal((await get(b,path)).idea.review,null);
+ await call(n,path,'PATCH',{action:'vote',rating:3,vote_round:1});
+ assert.equal((await get(n,path)).idea.review,null);
+ assert.equal((await get(n,path)).idea.comments.nico.rating,3);
+});

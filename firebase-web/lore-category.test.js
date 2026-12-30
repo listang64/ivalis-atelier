@@ -433,3 +433,14 @@ test('standalone thumbs are rendered as emoji only, not text with thumbs',async(
  for(const text of ['👍',' 👍 ','👍🏽','👍️'])assert.equal(isThumbOnlyMessage(text),true);
  for(const text of ['Super 👍','👍👍','👍 ok','👎',''])assert.equal(isThumbOnlyMessage(text),false);
 });
+
+test('capitalize only the first letter of an edited lore bullet',async()=>{
+ const {capitalizeLoreBullet,serializeLoreRows}=await import('./lore-editor.js');
+ assert.equal(capitalizeLoreBullet('échanges avec les Vargens'),'Échanges avec les Vargens');
+ assert.equal(capitalizeLoreBullet('  « l’hiver est rude »'),'  « L’hiver est rude »');
+ assert.equal(capitalizeLoreBullet('3 routes commerciales'),'3 routes commerciales');
+ assert.equal(capitalizeLoreBullet('Déjà en place'),'Déjà en place');
+ assert.equal(capitalizeLoreBullet(''),'');
+ assert.equal(capitalizeLoreBullet('un nom avec iVALIS'),'Un nom avec iVALIS');
+ assert.equal(serializeLoreRows([{kind:'bullet',text:'ancienne ligne'}]),'\u2063• ancienne ligne');
+});

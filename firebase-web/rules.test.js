@@ -147,3 +147,14 @@ test('reaction documents require an actual message and the authenticated author 
  await call(a,path,'PATCH',{action:'comment',comment:'Ancien',comment_rev:0,vote_round:0,rating:3});
  r=await call(c,path,'PATCH',{action:'chat_react',message_id:'legacy-nico',liked:true});assert.equal(r.status,200,await r.clone().text());
 });
+
+test('two authenticated members receive the latest review in a single open idea',async()=>{
+ const p=await call(a,'/api/lore','POST',{category:'world',title:'Review fresh',details:'\u2063• Ancienne idée.',rating:4}),id=(await p.json()).id,path='/api/lore/'+id;
+ await call(c,path,'PATCH',{action:'vote',rating:5});
+ const next='\u2063• Ancienne idée.\n• Ajout de Ben.';
+ let r=await call(c,path,'PUT',{title:'Review fresh',details:next,rev:1});assert.equal(r.status,200,await r.clone().text());
+ const ours=(await (await call(a,path)).json()).idea,theirs=(await (await call(c,path)).json()).idea;
+ assert.equal(ours.details,next);assert.ok(ours.review.details.includes('1'));assert.equal(theirs.review,null);
+ assert.equal(ours.own_rating,null);r=await call(a,path,'PATCH',{action:'vote',rating:3,vote_round:1});assert.equal(r.status,200,await r.clone().text());
+ assert.equal((await (await call(a,path)).json()).idea.review,null);
+});

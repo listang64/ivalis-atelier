@@ -588,7 +588,7 @@ function mountLore(){
  const commentRoleName=r=>r==='nico'?'Nico':'Ben';
  const tileStatus=i=>isLoreAwaitingVote(i)?'À noter · ouvrir':`${i.vote_count} vote${i.vote_count===1?'':'s'} · ouvrir`;
  const drafts=new Map(),attempts=new Map();let chatIdea=null,chatMessages=[],chatBoundary=null,chatRequest=0,chatSession=0,chatSending=false,chatReading=false,chatLoaded=false,chatLoading=false;const reacting=new Set();
- const outerScroll=$('loreDetailScroll');
+ const outerScroll=$('loreDetailScroll');let detailFresh=null;
  const chatVisible=()=>detail.open&&!document.hidden&&![...document.querySelectorAll('dialog[open]')].some(d=>d!==detail);
  function syncChatBadge(id,unread){
   const i=currentIdeas().find(x=>x.id===id);if(!i)return;
@@ -635,11 +635,23 @@ function mountLore(){
   if(jump&&chatBoundary){const divider=$('loreChatUnread');if(divider)chatLog.scrollTop+=divider.getBoundingClientRect().top-chatLog.getBoundingClientRect().top-6;}
   else if(bottom||nearBottom)chatLog.scrollTop=chatLog.scrollHeight;else chatLog.scrollTop=previous;
  }
+ function applyFreshDetail(fresh){
+  if(!fresh||fresh.id!==selected||!detail.open||sending)return;
+  const previous=detailFresh?.id===fresh.id?detailFresh:currentIdeas().find(i=>i.id===fresh.id);
+  if(!previous||fresh.edit_rev<previous.edit_rev)return;
+  const next={...previous,...fresh};
+  // The graph uses the last map snapshot; refresh the currently open sheet
+  // without changing its scroll, chat draft, or the positions of its nodes.
+  if(['title','details','review','edit_rev','own_rating','vote_count','average','vote_round','comments','state','image_asset','image_cleanup','is_place','space_extra','parent_id','category'].some(k=>JSON.stringify(next[k])!==JSON.stringify(previous[k]))){
+   detailFresh=next;renderDetail();
+  }
+ }
  async function loadChat({initial=false,bottom=false,reload=false}={}){
   if(!detail.open||!chatIdea||(!initial&&chatLoading&&!bottom&&!reload))return;
   const id=chatIdea,session=chatSession,request=++chatRequest;chatLoading=true;
   try{
    const data=await api('/'+id);if(session!==chatSession||request!==chatRequest||!detail.open||selected!==id)return;
+   applyFreshDetail(data.idea);
    const firstUnread=data.messages.find(m=>m.unread);if(!chatBoundary&&firstUnread)chatBoundary=firstUnread.id;
    const changed=!chatLoaded||JSON.stringify(chatMessages)!==JSON.stringify(data.messages);
    chatMessages=data.messages;chatForm.hidden=!data.active;
@@ -694,11 +706,11 @@ function mountLore(){
   }catch{}finally{if(session===chatSession)chatReading=false;}})();
  }
  chatLog.addEventListener('scroll',checkVisibleComments,{passive:true});outerScroll.addEventListener('scroll',checkVisibleComments,{passive:true});window.addEventListener('resize',checkVisibleComments);
- detail.addEventListener('close',()=>{if(chatIdea)drafts.set(chatIdea,chatText.value);chatIdea=null;chatSession++;chatRequest++;chatLoading=false;chatReading=false;chatLoaded=false;void refresh();});
- setInterval(()=>{if(chatVisible()&&!chatSending&&!chatReading)void loadChat();},15000);
- function openDetail(id){hideMapPreview();selected=id;$('loreDetailStatus').textContent='';renderDetail();outerScroll.scrollTop=0;if(!detail.open)detail.showModal();void loadChat({initial:true});}
+ detail.addEventListener('close',()=>{if(chatIdea)drafts.set(chatIdea,chatText.value);chatIdea=null;detailFresh=null;chatSession++;chatRequest++;chatLoading=false;chatReading=false;chatLoaded=false;void refresh();});
+ setInterval(()=>{if(chatVisible()&&!chatSending&&!chatReading&&!sending)void loadChat();},15000);
+ function openDetail(id){hideMapPreview();detailFresh=null;selected=id;$('loreDetailStatus').textContent='';renderDetail();outerScroll.scrollTop=0;if(!detail.open)detail.showModal();void loadChat({initial:true});}
  function renderDetail(){
-  if(!selected)return;const i=currentIdeas().find(x=>x.id===selected);if(!i){detail.close();return;}
+  if(!selected)return;const i=detailFresh?.id===selected?detailFresh:currentIdeas().find(x=>x.id===selected);if(!i){detail.close();return;}
   const body=$('loreDetailBody'),footer=$('loreDetailFooter'),edit=$('loreDetailEdit'),settings=$('loreDetailSettings'),active=i.state==='active';
   body.className='lore-detail-content lore-card';body.dataset.tone=tone(i);body.dataset.type=i.category;
   $('loreDetailKicker').textContent='LORE / '+sectionLabel(i.category)+(i.is_place?' · Lieu':'');$('loreDetailAuthor').textContent='Proposée par '+i.author;
@@ -716,7 +728,7 @@ function mountLore(){
  }
  async function toggleSpacing(i){if(sending)return;busy(true);$('loreDetailStatus').textContent='Enregistrement…';try{await api('/'+i.id,'PUT',{title:i.title,details:i.details,rev:i.edit_rev,space_extra:i.space_extra!==true});focusNext=i.id;await refresh(true);$('loreDetailStatus').textContent=retry.hidden?(i.space_extra?'Espacement normal rétabli.':'Espacement augmenté.'):status.textContent;}catch(e){await refresh(true);$('loreDetailStatus').textContent=e.message||'Impossible de modifier l’espacement.';}finally{busy(false);}}
  function openForm(parent=null,edit=null){if(!model||sending)return;form.reset();placeCheck.checked=edit?.is_place===true;editing=edit;parentId=parent?.id??null;spaceOption.hidden=!edit;spaceButton.setAttribute('aria-pressed',String(edit?.space_extra===true));spaceButton.classList.toggle('active',edit?.space_extra===true);const cat=form.elements.category;const map=edit?loreGroup(edit.category):parent?loreGroup(parent.category):category;const kinds=['world','monsters','characters','scenarios','other'].filter(k=>!map||sameLoreGroup(k,map));cat.replaceChildren(...kinds.map(k=>{const opt=el('option',k==='world'?'Idée monde':k==='monsters'?'Créature':k==='characters'?'Personnage':sectionLabel(k));opt.value=k;return opt;}));cat.closest('label').firstChild.textContent=map==='world'||!map?'Type d’idée':'Rubrique';cat.disabled=!!edit||!!map&&map!=='world';cat.closest('label').hidden=!!edit;cat.value=edit?.category??(map==='world'?'world':map)??'world';$('loreDialogTitle').textContent=edit?'Modifier l’idée':parent?'Créer une idée liée':'Proposer une idée';$('loreParent').hidden=!parent&&!edit;$('loreParent').textContent=edit?'Modifier le titre ou le texte réinitialise les votes. L’espacement et la case Lieu ne changent pas les notes.':parent?'Liée à : '+parent.title:'';$('loreFormError').hidden=true;$('loreAuthor').textContent='Proposée par '+(edit?.author??model.author);form.querySelector('.lore-rating').hidden=!!edit;for(const radio of form.querySelectorAll('[name="rating"]'))radio.disabled=!!edit;$('loreSubmit').textContent=edit?'Enregistrer la modification':'Ajouter l’idée';if(edit)form.elements.title.value=edit.title;loreEditor.reset(edit?.details??'',!edit);modal.showModal();loreEditor.resize();form.elements.title.focus();}
- async function refresh(force=false){if(!visible()||(!force&&(sending||modal.open||detail.open||mapPreview.open||searchDialog.open||canvas?.dataset.interacting)))return;if(loading){if(!force)return loading;await loading;}loading=(async()=>{try{const data=await api();if(!force&&(mapPreview.open||detail.open||searchDialog.open))return;imageNeedsRefresh=false;if(force||JSON.stringify(model)!==JSON.stringify(data)){model=data;render();if(detail.open)renderDetail();}if(!retry.hidden||status.textContent==='Chargement…')message('');if(data.ideas.some(i=>i.image_cleanup))setTimeout(()=>void checkImageCleanup(data),0);}catch(e){message(e.message||'Impossible de charger le Lore.',true);}finally{loading=null;}})();return loading;}
+ async function refresh(force=false){if(!visible()||(!force&&(sending||modal.open||detail.open||mapPreview.open||searchDialog.open||canvas?.dataset.interacting)))return;if(loading){if(!force)return loading;await loading;}loading=(async()=>{try{const data=await api();if(!force&&(mapPreview.open||detail.open||searchDialog.open))return;imageNeedsRefresh=false;if(force||JSON.stringify(model)!==JSON.stringify(data)){model=data;detailFresh=null;render();if(detail.open)renderDetail();}if(!retry.hidden||status.textContent==='Chargement…')message('');if(data.ideas.some(i=>i.image_cleanup))setTimeout(()=>void checkImageCleanup(data),0);}catch(e){message(e.message||'Impossible de charger le Lore.',true);}finally{loading=null;}})();return loading;}
  function busy(value){sending=value;tree.setAttribute('aria-busy',String(value));}
  async function mutate(i,action,rating,target_id){if(sending)return;busy(true);$('loreDetailStatus').textContent='';message('');try{await api('/'+i.id,action==='delete'?'DELETE':'PATCH',action==='delete'?undefined:{action,rating,target_id,rev:i.edit_rev,vote_round:i.vote_round??0});if(action!=='vote'&&action!=='link'&&action!=='reparent')detail.close();if(action==='link'||action==='reparent')focusNext=i.id;await refresh(true);const msg={vote:'Note enregistrée.',link:'Lien enregistré.',reparent:'Parent mis à jour.',archive:'Idée archivée.',restore:'Idée restaurée.',delete:'Idée supprimée.'}[action];if((action==='link'||action==='reparent')&&detail.open){$('loreDetailStatus').textContent=msg;}else if(action==='vote'&&detail.open){$('loreDetailStatus').textContent=msg;detail.querySelector('[data-vote="'+rating+'"]').focus({preventScroll:true});}else if(retry.hidden)message(msg);}catch(e){await refresh(true);$('loreDetailStatus').textContent=e.message||'Impossible d’enregistrer ce changement.';message(e.message,true);}finally{busy(false);}}
  $('loreActive').onclick=()=>{cameraSequence++;spotlightId=spotlightIds=null;archived=false;message('');canvas=null;render(true);};$('loreArchived').onclick=()=>{cameraSequence++;spotlightId=spotlightIds=null;archived=true;message('');canvas=null;render(true);};retry.onclick=()=>void refresh();$('loreNew').onclick=()=>openForm();$('loreClose').onclick=()=>{if(!sending)modal.close();};$('loreDetailClose').onclick=()=>{if(!sending)detail.close();};for(const d of [modal,detail])d.addEventListener('cancel',e=>{if(sending)e.preventDefault();});
