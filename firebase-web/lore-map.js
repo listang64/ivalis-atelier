@@ -631,7 +631,7 @@ function mountLore(){
    const ink=(delta,l,a)=>'hsla('+((g.hue+delta+360)%360)+',56%,'+l+'%,'+a+')';
    const grad=ctx.createLinearGradient(x,y,x+gw,y+gh);
    grad.addColorStop(0,ink(-9,55,.20));grad.addColorStop(.38,ink(1,62,.28));grad.addColorStop(.76,ink(10,55,.18));grad.addColorStop(1,ink(0,48,.23));
-   ctx.globalAlpha=alpha*.325;ctx.fillStyle=grad;ctx.fill(g.vector);
+   ctx.globalAlpha=alpha*.1625;ctx.fillStyle=grad;ctx.fill(g.vector);
   }
   ctx.globalAlpha=1;if(fading)scheduleWashDraw();
  }
