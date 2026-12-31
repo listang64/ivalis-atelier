@@ -576,3 +576,32 @@ test('Ophiors alone have four age-specific profiles and explicit prompt age',asy
  for(const r of loreRaces.filter(r=>r!==race))assert.deepEqual(loreRaceAges(r),[]);
  assert.ok(loreRaceProfile('ophior_male'));assert.equal(loreRaceProfile('ophior_age_cinq'),undefined);
 });
+
+test('personal image reference supplements race, age and artistic instructions; prompt matches upload order',async()=>{
+ const {loreImagePrompt,loreRaces,ivalisVisualStyle}=await import('./lore-prompt.js'),{generateLoreImage}=await import('./openai-image.js');
+ const idea={category:'characters',title:'Portrait fictif',details:'Garder le visage et la pose.'},race=loreRaces.find(r=>r.name==='Ophior');
+ const blob=(type,byte)=>new Blob([new Uint8Array([byte])],{type}),raceReference=blob('image/webp',1),reference=blob('image/png',2),subjectReference=blob('image/jpeg',3);
+ for(let flags=0;flags<8;flags++){
+  const raceOn=!!(flags&1),styleOn=!!(flags&2),personalOn=!!(flags&4);
+  const prompt=loreImagePrompt(idea,{race,age:'trois',raceText:'ANATOMIE_PERSONNALISEE_COMPLETE',raceReference:raceOn,reference:styleOn,subjectReference:personalOn});
+  for(const s of ['ANATOMIE_PERSONNALISEE_COMPLETE','Troisième âge','Garder le visage et la pose.',ivalisVisualStyle,'PORTRAIT IVALIS'])assert.ok(prompt.includes(s));
+  const names=[...(raceOn?['race.webp']:[]),...(styleOn?['reference.png']:[]),...(personalOn?['personnelle.jpg']:[])],labels=[...(raceOn?['IMAGE DE LA RACE JOINTE']:[]),...(styleOn?['IMAGE DE RÉFÉRENCE JOINTE']:[]),...(personalOn?['IMAGE PERSONNELLE JOINTE']:[])];
+  labels.forEach((s,i)=>assert.ok(prompt.includes(s+(labels.length>1?' ('+['première','seconde','troisième'][i]+' image)':''))));
+  assert.equal(prompt.includes('IMAGE PERSONNELLE JOINTE'),personalOn);
+  await generateLoreImage({key:'fake',prompt,size:'1024x1024',raceReference:raceOn?raceReference:null,reference:styleOn?reference:null,subjectReference:personalOn?subjectReference:null},async(url,options)=>{
+   if(names.length){assert.match(url,/\/edits$/);assert.equal(options.body.get('prompt'),prompt);assert.deepEqual(options.body.getAll('image[]').map(f=>f.name),names);}
+   else{assert.match(url,/\/generations$/);assert.equal(JSON.parse(options.body).prompt,prompt);}
+   return Response.json({data:[{b64_json:'iVBORw0KGgo='}]});
+  });
+ }
+ assert.match(loreImagePrompt({...idea,is_place:true},{race,subjectReference:true}),/Ne reprendre que les éléments du décor, sans aucun personnage/);
+ await assert.rejects(generateLoreImage({key:'fake',prompt:'Test',subjectReference:blob('text/plain',1)},()=>assert.fail('Network must not run')),/Référence invalide/);
+});
+
+test('background image job retains all three distinct references after the composer closes',async()=>{
+ const {createLoreImageJobs}=await import('./lore-map.js');let ready,received;
+ const personal=new Blob(['subject'],{type:'image/png'}),race=new Blob(['race'],{type:'image/png'}),style=new Blob(['style'],{type:'image/png'});
+ const manager=createLoreImageJobs({checkCloud:()=>new Promise(resolve=>{ready=resolve;}),generate:async args=>{received=args;return 'generated';},upload:async(idea,blob)=>{assert.equal(blob,'generated');assert.equal(idea.id,'reference-test');return {};}});
+ const task=manager.start({id:'reference-test',state:'active'},{key:'fake',prompt:'Complete prompt',subjectReference:personal,raceReference:race,reference:style});
+ ready();assert.equal(await task,true);assert.equal(received.subjectReference,personal);assert.equal(received.raceReference,race);assert.equal(received.reference,style);assert.equal(received.prompt,'Complete prompt');
+});

@@ -43,15 +43,15 @@ export function saveLocalImageKey(key,doc=document,storage=localStorage){
 export function imageSize(idea){
  return idea.is_place===true?'1792x1024':idea.category==='characters'?'1024x1792':idea.category==='monsters'?'1536x1024':'1024x1024';
 }
-export async function generateLoreImage({key,prompt,size,model=imageModel,quality=imageQuality,reference=null,raceReference=null},request=fetch){
+export async function generateLoreImage({key,prompt,size,model=imageModel,quality=imageQuality,reference=null,raceReference=null,subjectReference=null},request=fetch){
  if(!key)throw Error('Ajoute ta clé OpenAI dans les réglages.');
- const references=[raceReference,reference].filter(Boolean);
- if(references.some(r=>!acceptableReference(r)))throw Error('Référence invalide : PNG, JPEG ou WebP, 10 Mo maximum.');
+ const references=[[raceReference,"race"],[reference,"reference"],[subjectReference,"personnelle"]].filter(([r])=>!!r);
+ if(references.some(([r])=>!acceptableReference(r)))throw Error('Référence invalide : PNG, JPEG ou WebP, 10 Mo maximum.');
  model=safeChoice(model,imageModels,imageModel);quality=safeChoice(quality,imageQualities,imageQuality);
  const call=async imageSize=>{
   const params={model,quality,size:imageSize,n:1,output_format:'png',prompt};
   const headers={Authorization:'Bearer '+key};let body;
-  if(references.length){body=new FormData();for(const [k,v] of Object.entries(params))body.append(k,String(v));for(const r of references)body.append('image[]',r,(r===raceReference?'race.':'reference.')+(r.type==='image/jpeg'?'jpg':r.type==='image/webp'?'webp':'png'));}
+  if(references.length){body=new FormData();for(const [k,v] of Object.entries(params))body.append(k,String(v));for(const [r,label] of references)body.append('image[]',r,label+'.'+(r.type==='image/jpeg'?'jpg':r.type==='image/webp'?'webp':'png'));}
   else{headers['Content-Type']='application/json';body=JSON.stringify(params);}
   return request('https://api.openai.com/v1/images/'+(references.length?'edits':'generations'),{method:'POST',headers,body,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(240000)});
  };

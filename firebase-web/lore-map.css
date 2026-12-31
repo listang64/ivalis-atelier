@@ -542,3 +542,11 @@ html.atelier-ipad #loreTree.lore-fullscreen.lore-bottom-controls .lore-map-navig
 #atelierRaceDialog{width:min(94vw,700px);max-height:92dvh;overflow:auto}#atelierRaceDialog header{display:flex;align-items:center;justify-content:space-between}#atelierRaceDescription{width:100%;font-size:16px;resize:vertical;min-height:180px} .lore-race-ages{display:flex;gap:8px}.lore-race-ages button{flex:1;min-height:44px}.lore-race-ages button.active{border-color:var(--accent);background:#29233e}
 .lore-race-image{display:block;max-width:100%;max-height:300px;border-radius:10px;margin:0 auto}.lore-prompt-race-image{display:flex;align-items:center;gap:10px;min-height:44px}.lore-prompt-race-image input{width:20px;height:20px;margin:0;flex:none}.lore-prompt-race-image .lore-race-image{max-height:64px;margin:0}
 @media(max-width:600px){.lore-race-ages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.lore-race-ages button{padding-inline:6px;min-width:0}}
+
+/* A compact, permanently visible subject-reference control in the image composer. */
+.lore-prompt-personal-reference{display:grid;gap:8px;min-width:0;border:1px solid #49425e;border-radius:12px;padding:10px}
+.lore-prompt-personal-reference h3,.lore-prompt-personal-reference p{margin:0}
+.lore-prompt-personal-reference h3{font-size:.92rem;color:#d5c9ff}
+.lore-personal-preview:empty{display:none}
+.lore-personal-thumbnail{display:block;max-width:100%;max-height:120px;border-radius:8px;object-fit:contain}
+.lore-prompt-personal-reference .lore-prompt-status{overflow-wrap:anywhere}
