@@ -181,13 +181,13 @@ export function createAPI(store,{role,uid,release,now=()=>Date.now(),newId=uuid,
      tr.set('lore_ideas',id,{...idea,parent_id:target,edit_rev:idea.edit_rev+1});return json({id,changed:true});});
    }
    if(id&&method==='PATCH'&&input.action==='link'){const target=input.target_id;if(typeof target!=='string'||!allowedUUID.test(target)||target===id)bad('Choisis une autre idée.');const key=[id,target].sort().join('_');return tx(async tr=>{const a=await tr.get('lore_ideas',id),b=await tr.get('lore_ideas',target),old=await tr.get('lore_links',key);if(!a||!b||a.state!=='active'||b.state!=='active'||!sameLoreGroup(a.category,b.category))bad('Les deux idées doivent être actives dans la même carte.',409);if(old||a.parent_id===target||b.parent_id===id)return json({id:key,created:false});tr.set('lore_links',key,{from:id,to:target,created_at:t});return json({id:key,created:true},201);});}
-   if(id&&method==='PATCH'&&['archive','restore'].includes(input.action)&&input.scope!==undefined){
+   if(id&&method==='PATCH'&&['archive','restore','delete'].includes(input.action)&&input.scope!==undefined){
     const {action,scope,expected}=input;if(!['single','branch'].includes(scope)||!Array.isArray(expected))bad('Choisis une portée et confirme la branche.');
     const [all,legacy]=await Promise.all([list('lore_ideas'),list('lore_links')]),visible=all.filter(i=>i.state!=='deleted'),parents=loreParentMap(visible,legacy),projection=visible.map(i=>({...i,parent_id:parents.get(i.id)??null})),branch=loreBranch(projection,id);
-    const want=action==='archive'?'active':'archived',nextState=want==='active'?'archived':'active';
+    const want=action==='delete'?branch[0]?.state:action==='archive'?'active':'archived',nextState=action==='delete'?'deleted':want==='active'?'archived':'active';
     if(!branch.length||branch[0].state!==want||input.rev!==branch[0].edit_rev)conflict();
     const snapshot=loreBranchSnapshot(branch);if(JSON.stringify(expected)!==JSON.stringify(snapshot))bad('La branche a changé. Rouvre l’idée pour confirmer les nouveaux éléments.',409);
-    const targets=scope==='branch'?branch:branch.slice(0,1),detached=scope==='single'&&action==='archive'?branch.filter(i=>i.parent_id===id):[];
+    const targets=scope==='branch'?branch:branch.slice(0,1),detached=scope==='single'&&want==='active'&&['archive','delete'].includes(action)?branch.filter(i=>i.parent_id===id):[];
     if(targets.length+detached.length>450)bad('La branche est trop grande pour une seule opération.',409);
     return tx(async tr=>{
      // Read every affected document before writing. State changes and

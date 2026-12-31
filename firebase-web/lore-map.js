@@ -412,22 +412,24 @@ function mountLore(){
  const archiveDialog=el('dialog',null,'lore-idea-settings lore-archive-confirm'),archiveHeader=el('header'),archiveTitle=el('h2'),archiveBody=el('div',null,'lore-settings-body');
  archiveDialog.id='loreArchiveConfirm';archiveTitle.id='loreArchiveTitle';archiveDialog.setAttribute('aria-labelledby',archiveTitle.id);archiveHeader.append(archiveTitle,button('×',()=>archiveDialog.close(),'lore-detail-icon'));archiveDialog.append(archiveHeader,archiveBody);document.body.append(archiveDialog);
  detail.addEventListener('close',()=>{if(archiveDialog.open)archiveDialog.close();});
- function confirmArchive(i){
-  if(sending||archiveDialog.open||searchDialog.open||promptDialog.open)return;const restore=i.state==='archived',action=restore?'restore':'archive',verb=restore?'Restaurer':'Archiver',branch=loreBranch(currentIdeas(),i.id),count=branch.length-1,direct=branch.filter(x=>x.parent_id===i.id).length,expected=loreBranchSnapshot(branch);
+ function confirmArchive(i,remove=false){
+  if(sending||archiveDialog.open||searchDialog.open||promptDialog.open)return;const restore=!remove&&i.state==='archived',action=remove?'delete':restore?'restore':'archive',verb=remove?'Supprimer':restore?'Restaurer':'Archiver',branch=loreBranch(currentIdeas(),i.id),count=branch.length-1,direct=branch.filter(x=>x.parent_id===i.id).length,expected=loreBranchSnapshot(branch);
   if(!branch.length)return;
   archiveTitle.textContent=verb+' l’idée ?';
   const text=el('p',count?'« '+i.title+' » contient '+count+' idée'+(count===1?' liée':'s liées')+' dans sa descendance.':'Confirmer : '+verb.toLowerCase()+' « '+i.title+' » ?');
   const choose=(label,scope,description,cls)=>{const container=el('div',null,'lore-archive-option');const b=button(label,()=>{archiveDialog.close();settingsDialog.close();void changeArchive(i,action,scope,expected);},cls);container.append(b);if(description)container.append(el('small',description,'lore-byline'));return container;};
   const items=[text];
-  if(count){items.push(choose(verb+' cette idée seule','single',restore?'Les descendants restent archivés ; leurs liens sont conservés pour une restauration ultérieure.':direct+' lien'+(direct===1?' direct sera coupé.':'s directs seront coupés.')+' Les descendants restent actifs.'));items.push(choose(verb+' avec tous les enfants ('+(count+1)+')','branch','L’idée et tous ses descendants, liens internes conservés.','primary'));}
-  else items.push(choose(verb+' l’idée','single',null,'primary'));
-  items.push(button('Annuler',()=>archiveDialog.close(),'lore-archive-cancel'));archiveBody.replaceChildren(...items);archiveDialog.showModal();
+  if(remove)items.push(el('p','La suppression est définitive. Les autres groupes ne seront pas touchés.','lore-byline'));
+  if(remove&&count){items.push(choose('Supprimer cette idée seule','single','Les enfants et leurs descendants restent disponibles, sans lien avec cette idée.','danger-subtle'));items.push(choose('Supprimer avec tous les enfants ('+(count+1)+')','branch','Supprime aussi tous les descendants de cette branche.','danger-subtle'));}
+  else if(count){items.push(choose(verb+' cette idée seule','single',restore?'Les descendants restent archivés ; leurs liens sont conservés pour une restauration ultérieure.':direct+' lien'+(direct===1?' direct sera coupé.':'s directs seront coupés.')+' Les descendants restent actifs.'));items.push(choose(verb+' avec tous les enfants ('+(count+1)+')','branch','L’idée et tous ses descendants, liens internes conservés.','primary'));}
+  else items.push(choose(verb+' l’idée','single',null,remove?'danger-subtle':'primary'));
+  const cancel=button('Annuler',()=>archiveDialog.close(),'lore-archive-cancel');cancel.autofocus=remove;items.push(cancel);archiveBody.replaceChildren(...items);archiveDialog.showModal();
  }
  async function changeArchive(i,action,scope,expected){
   if(sending)return;busy(true);message('');$('loreDetailStatus').textContent='';
   try{const r=await api('/'+i.id,'PATCH',{action,scope,expected,rev:i.edit_rev});detail.close();if(action==='restore'){spotlightId=spotlightIds=null;archived=false;category=loreGroup(i.category);if(worldTypes.includes(i.category))enabledTypes.add(i.category);canvas=null;focusNext=i.id;}
-   await refresh(true);const count=r.count??1;message(count===1?(action==='archive'?'Idée archivée.':'Idée restaurée dans le Lore.'):(count+' idées '+(action==='archive'?'archivées.':'restaurées dans le Lore.')));}
-  catch(e){await refresh(true);message(e.message||'Impossible de modifier les archives.',true);$('loreDetailStatus').textContent=e.message||'Impossible de modifier les archives.';}finally{busy(false);}
+   await refresh(true);const count=r.count??1;message(action==='delete'?(count===1?'Idée supprimée.':count+' idées supprimées.'):count===1?(action==='archive'?'Idée archivée.':'Idée restaurée dans le Lore.'):(count+' idées '+(action==='archive'?'archivées.':'restaurées dans le Lore.')));}
+  catch(e){await refresh(true);const error=e.message||(action==='delete'?'Impossible de supprimer cette idée.':'Impossible de modifier les archives.');message(error,true);$('loreDetailStatus').textContent=error;}finally{busy(false);}
  }
  function openSettings(i){
   if(sending||!detail.open||settingsDialog.open)return;
@@ -447,7 +449,7 @@ function mountLore(){
    if(i.image_cleanup)mediaNodes.push(el('small','Ancienne image en attente de suppression sur Cloudinary.','lore-byline'),button('Réessayer le nettoyage',()=>{settingsDialog.close();void retryImageCleanup(i);},'lore-image-settings'));
    sections.push(settingsSection('Image',...mediaNodes));
   }else if(i.image_cleanup)sections.push(settingsSection('Image',el('small','Ancienne image en attente de suppression sur Cloudinary.','lore-byline'),button('Réessayer le nettoyage',()=>{settingsDialog.close();void retryImageCleanup(i);},'lore-image-settings')));
-  const actions=el('div',null,'lore-settings-buttons');actions.append(button(i.state==='archived'?'Restaurer':'Archiver',()=>{settingsDialog.close();confirmArchive(i);}),button('Supprimer l’idée',()=>{if(!sending&&window.confirm('Supprimer « '+i.title+' » ? Les autres idées resteront disponibles.')){settingsDialog.close();void mutate(i,'delete');}},'danger-subtle'));
+  const actions=el('div',null,'lore-settings-buttons');actions.append(button(i.state==='archived'?'Restaurer':'Archiver',()=>{settingsDialog.close();confirmArchive(i);}),button('Supprimer l’idée',()=>{settingsDialog.close();confirmArchive(i,true);},'danger-subtle'));
   sections.push(settingsSection('Gestion de l’idée',actions));settingsBody.replaceChildren(...sections);settingsDialog.showModal();
  }
  async function retryImageCleanup(i){if(sending)return;busy(true);$('loreDetailStatus').textContent='Nettoyage Cloudinary…';try{const result=await (await imageRequest(i.id+'?cleanup=1',{method:'POST'})).json();await refresh(true);$('loreDetailStatus').textContent=result.cloudDeleted?'Ancien fichier supprimé.':'Cloudinary n’a pas encore confirmé la suppression. Réessaie plus tard.';}catch(e){$('loreDetailStatus').textContent=e.message;}finally{busy(false);}}

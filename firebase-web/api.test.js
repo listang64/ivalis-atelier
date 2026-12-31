@@ -312,3 +312,24 @@ test('Ophior age descriptions have four independent shared revisions and legacy 
  assert.equal((await call(b,path('un'),'PUT',{rev:0,description:'stale'})).status,409);
  assert.equal((await call(n,path('cinq'))).status,404);
 });
+
+test('delete confirmation scopes remove only the selected idea or its entire recursive branch, including archives',async()=>{
+ const {loreBranch,loreBranchSnapshot}=await import('./lore-types.js');
+ const make=(title,parent_id,category='world')=>get(n,'/api/lore','POST',{title,category,details:'Keep unrelated ideas',rating:5,...(parent_id?{parent_id}:{})});
+ const ancestor=await make('Delete ancestor'),root=await make('Delete root',ancestor.id),child=await make('Delete child',root.id,'monsters'),grand=await make('Delete grandchild',child.id,'characters'),sibling=await make('Delete sibling',ancestor.id);
+ const read=async()=> (await get(b,'/api/lore')).ideas;
+ const plan=async(id,action,scope)=>{const branch=loreBranch(await read(),id);return {action,scope,rev:branch[0].edit_rev,expected:loreBranchSnapshot(branch)};};
+ const stale=await plan(root.id,'delete','branch'),newChild=await make('New delete descendant',grand.id);
+ assert.equal((await call(b,'/api/lore/'+root.id,'PATCH',stale)).status,409);
+ assert.ok((await read()).some(i=>i.id===root.id));
+ assert.equal((await call(b,'/api/lore/'+root.id,'PATCH',{action:'delete',scope:'branch'})).status,400);
+ let res=await call(b,'/api/lore/'+root.id,'PATCH',await plan(root.id,'delete','single'));
+ assert.equal(res.status,200);assert.deepEqual(await res.json(),{id:root.id,count:1,detached:1});
+ let rows=await read(),p=id=>rows.find(i=>i.id===id);assert.equal(p(root.id),undefined);assert.equal(p(child.id).parent_id,null);assert.equal(p(grand.id).parent_id,child.id);assert.equal(p(newChild.id).parent_id,grand.id);
+ assert.equal(p(child.id).average,5);assert.equal(p(ancestor.id).state,'active');assert.equal(p(sibling.id).parent_id,ancestor.id);
+ res=await call(b,'/api/lore/'+child.id,'PATCH',await plan(child.id,'archive','branch'));assert.equal(res.status,200);
+ res=await call(n,'/api/lore/'+child.id,'PATCH',await plan(child.id,'delete','branch'));assert.equal(res.status,200);assert.equal((await res.json()).count,3);
+ rows=await read();for(const id of [child,grand,newChild])assert.equal(p(id.id),undefined);assert.ok(p(ancestor.id));assert.ok(p(sibling.id));
+ const leaf=await make('Leaf to delete',ancestor.id);
+ res=await call(n,'/api/lore/'+leaf.id,'PATCH',await plan(leaf.id,'delete','single'));assert.equal(res.status,200);assert.equal((await res.json()).count,1);
+});

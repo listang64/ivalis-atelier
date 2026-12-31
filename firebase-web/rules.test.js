@@ -267,3 +267,16 @@ test('four age profiles accept member-only saving, reject invalid ages, and pres
  await assertFails(setDoc(doc(n,'lore_race_profiles','ophior_age_cinq'),{...row,id:'ophior_age_cinq'}));
  await assertFails(setDoc(doc(x,'lore_race_profiles','ophior_age_un'),{...row,rev:2,description:'Other'}));
 });
+
+test('recursive delete and single delete use member-only rules, preserve other branches, and detach surviving active children',async()=>{
+ const {loreBranch,loreBranchSnapshot}=await import('./lore-types.js');
+ const make=async(title,parent_id)=>{const r=await call(a,'/api/lore','POST',{title,category:'world',details:'Test',rating:5,...(parent_id?{parent_id}:{})});assert.equal(r.status,201);return (await r.json()).id;};
+ const parent=await make('Delete parent'),root=await make('Delete root',parent),child=await make('Delete child',root),grand=await make('Delete grandchild',child),sibling=await make('Delete sibling',parent);
+ const plan=async(id,action,scope)=>{const model=await (await call(a,'/api/lore')).json(),branch=loreBranch(model.ideas,id);return {action,scope,rev:branch[0].edit_rev,expected:loreBranchSnapshot(branch)};};
+ let res=await call(c,'/api/lore/'+root,'PATCH',await plan(root,'delete','single'));assert.equal(res.status,200,await res.clone().text());assert.equal((await res.json()).count,1);
+ const row=async id=>(await getDoc(doc(n,'lore_ideas',id))).data();
+ assert.equal((await row(root)).state,'deleted');assert.equal((await row(child)).parent_id,null);assert.equal((await row(grand)).parent_id,child);assert.equal((await row(sibling)).parent_id,parent);
+ res=await call(a,'/api/lore/'+child,'PATCH',await plan(child,'archive','branch'));assert.equal(res.status,200);
+ res=await call(c,'/api/lore/'+child,'PATCH',await plan(child,'delete','branch'));assert.equal(res.status,200,await res.clone().text());assert.equal((await res.json()).count,2);assert.equal((await row(child)).state,'deleted');assert.equal((await row(grand)).state,'deleted');assert.equal((await row(parent)).state,'active');assert.equal((await row(sibling)).state,'active');assert.equal((await getDoc(doc(n,'lore_votes',sibling+'_nico'))).data().rating,5);
+ const before=await row(sibling);await assertFails(setDoc(doc(x,'lore_ideas',sibling),{...before,state:'deleted',edit_rev:before.edit_rev+1}));
+});
