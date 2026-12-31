@@ -17,6 +17,9 @@ export const loreRaceAnatomy=race=>race?.description??race?.appearance??'';
 // Shared profiles override the game-export baseline independently for each sex.
 export const loreRaceSexes=[['male','Mâle'],['femelle','Femelle']];
 export const loreRaceKey=(race,sex)=>race.name.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()+'_'+sex;
+// Keep the former male slot as the shared race profile, including its Cloudinary image.
+// The old female slots remain intact for backwards compatibility.
+export const loreSharedRaceKey=race=>loreRaceKey(race,'male');
 export const loreRaceProfiles=loreRaces.flatMap(race=>loreRaceSexes.map(([sex,label])=>({id:loreRaceKey(race,sex),race:race.name,sex,label,description:loreRaceAnatomy(race)})));
 export const loreRaceProfile=id=>loreRaceProfiles.find(p=>p.id===id);
 
@@ -39,7 +42,8 @@ export function loreImagePrompt(idea,{ideaText=loreIdeaPromptText(idea),race=nul
   'RACE DU PERSONNAGE : '+race.name,
   ...sexBlock,
   ...(anatomy?['ANATOMIE OBLIGATOIRE — '+race.name+' : '+anatomy]:[]),
-  'Respecte exactement la morphologie, les proportions, le visage, la peau et les attributs de cette race. Aucun métissage ni attribut d’une autre espèce. Adapte les vêtements à cette anatomie.'
+  'Respecte exactement la morphologie, les proportions, le visage, la peau et les attributs de cette race. Aucun métissage ni attribut d’une autre espèce. Adapte les vêtements à cette anatomie.',
+  ...(!sexLabel?['Le sexe, l’âge et les particularités du personnage sont ceux du sujet à illustrer ; le descriptif et l’image de référence de la race ne doivent pas imposer un sexe différent.']:[])
  ]:[
   'RACE DE RÉFÉRENCE : '+race.name,
   ...sexBlock,

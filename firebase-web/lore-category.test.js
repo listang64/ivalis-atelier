@@ -538,3 +538,24 @@ test('successful image jobs disappear from the background panel without hiding p
  mgr.dismiss('c');
  assert.deepEqual(visibleLoreImageJobs(mgr.jobs.values()),[]);
 });
+
+test('one shared profile per race reuses existing male storage and reference without imposing male sex',async()=>{
+ const {loreRaces,loreSharedRaceKey,loreRaceKey,loreRaceProfile,loreImagePrompt}=await import('./lore-prompt.js');
+ assert.equal(new Set(loreRaces.map(loreSharedRaceKey)).size,7);
+ for(const race of loreRaces){
+  assert.equal(loreSharedRaceKey(race),loreRaceKey(race,'male'));
+  assert.ok(loreRaceProfile(loreSharedRaceKey(race)));
+ }
+ const race=loreRaces.find(r=>r.name==='Vargen');
+ const result=loreImagePrompt({title:'Test',details:'Portrait d’une Vargen femelle',category:'characters'},{race,raceText:'Descriptif déjà enregistré',raceReference:true});
+ assert.match(result,/RACE DU PERSONNAGE : Vargen/);
+ assert.match(result,/Descriptif déjà enregistré/);
+ assert.match(result,/IMAGE DE LA RACE JOINTE : elle montre un exemple de la race Vargen\./);
+ assert.match(result,/Portrait d’une Vargen femelle/);
+ assert.match(result,/ne doivent pas imposer un sexe différent/);
+ assert.doesNotMatch(result,/SEXE DE RÉFÉRENCE/);
+ const source=readFileSync(new URL('./lore-map.js',import.meta.url),'utf8');
+ assert.ok(source.includes("'/api/lore-races/'+loreSharedRaceKey(race)"));
+ assert.ok(source.includes("'race/'+loreSharedRaceKey(race)"));
+ assert.doesNotMatch(source,/choosePromptSex|raceSexLabel|lore-race-sexes/);
+});
