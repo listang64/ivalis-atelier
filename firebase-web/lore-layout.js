@@ -176,12 +176,15 @@ function orientForViewport(local,aspect){
  }
  return best;
 }
+// Trying every ring position grows too fast with the size of a constellation:
+// beyond this many ideas the direct sector drawing is used at once.
+const largeGroup=60;
 function arrange(group,adj,byId,childrenCount,edges,aspect,scaleParents){
  const {hub,tree,queue}=hierarchy(group,adj,byId,childrenCount,edges);
  const desiredScale=id=>scaleParents?loreParentScale(tree.get(id).length):1;
  const linked=(a,b)=>adj.get(a.idea.id).includes(b.idea.id);
  const size=new Map();for(const id of [...queue].reverse())size.set(id,1+tree.get(id).reduce((s,c)=>s+size.get(c),0));
- const isTree=edges.filter(e=>tree.has(e.from)&&tree.has(e.to)).length===group.length-1, dense=isTree&&[...tree].some(([id,kids])=>kids.length>=(id===hub?6:5)&&kids.some(k=>tree.get(k).length));
+ const isTree=edges.filter(e=>tree.has(e.from)&&tree.has(e.to)).length===group.length-1, dense=isTree&&(group.length>largeGroup||[...tree].some(([id,kids])=>kids.length>=(id===hub?6:5)&&kids.some(k=>tree.get(k).length)));
  function place(node){
  let local=[{...node(hub),x:0,y:0,angle:0}];const corridors=[],parents=new Map(),placedById=new Map([[hub,local[0]]]);
  for(const [id,kids] of tree)for(const kid of kids)parents.set(kid,id);

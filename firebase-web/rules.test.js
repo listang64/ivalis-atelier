@@ -1,10 +1,10 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';import {doc,collection,getDoc,getDocs,query,where,setDoc,runTransaction} from 'firebase/firestore';import {createAPI} from './api.js';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {initializeTestEnvironment,assertFails,assertSucceeds} from '@firebase/rules-unit-testing';import {doc,collection,getDoc,getDocs,query,where,setDoc,deleteDoc,runTransaction,serverTimestamp,Timestamp,getAggregateFromServer,count,sum} from 'firebase/firestore';import {copiedCollections} from './lore-copy.js';import {createAPI} from './api.js';
 if(!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('Tests à exécuter uniquement sur un émulateur');
 const env=await initializeTestEnvironment({projectId:'demo-ivalis-atelier',firestore:{host:'127.0.0.1',port:8183,rules:readFileSync(new URL('./firestore.rules.template',import.meta.url),'utf8')}});
 const claims=email=>({email,email_verified:true,firebase:{sign_in_provider:'google.com'}});
 const n=env.authenticatedContext('nico-uid',claims('nico@example.test')).firestore(),b=env.authenticatedContext('ben-uid',claims('ben@example.test')).firestore(),x=env.authenticatedContext('outsider',claims('other@example.test')).firestore(),anon=env.unauthenticatedContext().firestore();
 const unverified=env.authenticatedContext('false-nico',{...claims('nico@example.test'),email_verified:false}).firestore();
-const unpack=s=>s.exists()?s.data():null;const fakeStore=db=>({get:async(c,i)=>unpack(await getDoc(doc(db,c,i))),list:async(c,f)=>(await getDocs(f?query(collection(db,c),where(...f)):collection(db,c))).docs.map(s=>s.data()),chunks:async()=>[],transaction:fn=>runTransaction(db,tr=>fn({get:async(c,i)=>unpack(await tr.get(doc(db,c,i))),set:(c,i,d)=>tr.set(doc(db,c,i),d),delete:(c,i)=>tr.delete(doc(db,c,i))}))});
+const unpack=s=>s.exists()?s.data():null;const fakeStore=db=>({get:async(c,i)=>unpack(await getDoc(doc(db,c,i))),list:async(c,f)=>(await getDocs(f?query(collection(db,c),where(...f)):collection(db,c))).docs.map(s=>s.data()),chunks:async()=>[],transaction:fn=>runTransaction(db,async tr=>{const lines=[];const done=await fn({get:async(c,i)=>unpack(await tr.get(doc(db,c,i))),set:(c,i,d)=>{tr.set(doc(db,c,i),d);lines.push([c,i]);},delete:(c,i)=>{tr.delete(doc(db,c,i));lines.push([c,i]);}});for(const [c,i] of lines)if(copiedCollections.includes(c))tr.set(doc(db,'lore_changes',c+'~'+i),{c,id:i,at:serverTimestamp()});return done;})});
 const aa=(db,role,uid)=>createAPI(fakeStore(db),{role,uid,release:async()=> 'release'});const a=aa(n,'nico','nico-uid'),c=aa(b,'ben','ben-uid');const call=(api,path,method='GET',p)=>api(path,{method,...(p?{body:JSON.stringify(p)}:{})});
 await env.clearFirestore();
 await env.withSecurityRulesDisabled(async context=>{const db=context.firestore();for(const role of ['nico','ben'])await setDoc(doc(db,'task_recap_seen',role),{viewer_id:'old-'+role,viewer_role:role,through_seq:0,through_validation_seq:0,through_patch_version:609});await setDoc(doc(db,'prompt_notebook','1'),{id:1,rev:1,contents:JSON.stringify({groups:[],bubbles:[]})});await setDoc(doc(db,'migration_meta','snapshot'),{private:true});});
@@ -279,4 +279,22 @@ test('recursive delete and single delete use member-only rules, preserve other b
  res=await call(a,'/api/lore/'+child,'PATCH',await plan(child,'archive','branch'));assert.equal(res.status,200);
  res=await call(c,'/api/lore/'+child,'PATCH',await plan(child,'delete','branch'));assert.equal(res.status,200,await res.clone().text());assert.equal((await res.json()).count,2);assert.equal((await row(child)).state,'deleted');assert.equal((await row(grand)).state,'deleted');assert.equal((await row(parent)).state,'active');assert.equal((await row(sibling)).state,'active');assert.equal((await getDoc(doc(n,'lore_votes',sibling+'_nico'))).data().rating,5);
  const before=await row(sibling);await assertFails(setDoc(doc(x,'lore_ideas',sibling),{...before,state:'deleted',edit_rev:before.edit_rev+1}));
+});
+
+test('dated change lines: members read them, any writer dates them now, nobody forges or deletes them',async()=>{
+ const line=(db,id,data)=>setDoc(doc(db,'lore_changes',id),data),good={c:'lore_votes',id:'x_nico',at:serverTimestamp()};
+ await assertSucceeds(line(n,'lore_votes~x_nico',good));await assertSucceeds(line(b,'lore_votes~x_nico',good));await assertSucceeds(getDocs(collection(b,'lore_changes')));
+ await assertFails(getDocs(collection(x,'lore_changes')));await assertFails(line(x,'lore_votes~x_nico',good));await assertFails(line(anon,'lore_votes~x_nico',good));
+ await assertFails(line(n,'lore_votes~x_nico',{...good,at:Timestamp.fromMillis(1)}));await assertFails(line(n,'lore_votes~autre',good));await assertFails(line(n,'tasks~t',{c:'tasks',id:'t',at:serverTimestamp()}));await assertFails(line(n,'lore_votes~x_nico',{...good,more:1}));
+ await assertFails(deleteDoc(doc(n,'lore_changes','lore_votes~x_nico')));
+ const real=(await getAggregateFromServer(collection(n,'lore_ideas'),{count:count(),sum:sum('edit_rev')})).data();assert.equal(real.count,(await getDocs(collection(n,'lore_ideas'))).size);
+});
+test('both members share the name of a group; outsiders cannot read or change it',async()=>{
+ const id=(await (await call(a,'/api/lore','POST',{category:'world',title:'Racine',details:'',rating:5})).json()).id;
+ let r=await call(a,'/api/lore-groups/'+id,'PUT',{name:' Le Nord '});assert.equal(r.status,200,await r.clone().text());
+ r=await call(c,'/api/lore-groups/'+id,'PUT',{name:'Le Grand Nord'});assert.equal(r.status,200,await r.clone().text());
+ assert.equal((await (await call(a,'/api/lore')).json()).groups[id],'Le Grand Nord');
+ for(const name of ['',' ','x'.repeat(61)])assert.equal((await call(a,'/api/lore-groups/'+id,'PUT',{name})).status,400);
+ const row=(await getDoc(doc(n,'lore_group_names',id))).data();assert.equal(row.rev,2);assert.equal(row.updated_by,'ben');
+ await assertFails(getDoc(doc(x,'lore_group_names',id)));await assertFails(setDoc(doc(x,'lore_group_names',id),{...row,rev:3}));await assertFails(setDoc(doc(n,'lore_group_names',id),{...row,rev:3,updated_by:'ben'}));await assertFails(setDoc(doc(n,'lore_group_names',id),{...row,rev:2,updated_by:'nico'}));
 });

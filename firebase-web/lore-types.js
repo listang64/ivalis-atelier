@@ -22,6 +22,20 @@ export function loreParentMap(ideas,links=[]){
  }
  return parents;
 }
+// A group is one closed triangle on the map: a direct child of the IVALIS
+// nucleus with all its descendants, or a whole independent constellation.
+// An idea without any linked idea stays an ordinary tile.
+export function loreGroups(ideas){
+ const parents=loreParentMap(ideas),nuclei=new Set(ideas.filter(isLoreNucleus).map(i=>i.id)),groups=new Map();
+ for(const i of [...ideas].sort((a,b)=>a.created_at-b.created_at||a.id.localeCompare(b.id))){
+  if(nuclei.has(i.id))continue;
+  let root=i.id;while(parents.has(root)&&!nuclei.has(parents.get(root)))root=parents.get(root);
+  if(!groups.has(root))groups.set(root,{id:root,ids:[]});groups.get(root).ids.push(i.id);
+ }
+ const byId=new Map(ideas.map(i=>[i.id,i]));
+ // Golden-angle steps keep every group on its own hue, tied to its creation.
+ return [...groups.values()].filter(g=>g.ids.length>1).sort((a,b)=>byId.get(a.id).created_at-byId.get(b.id).created_at||a.id.localeCompare(b.id)).map((g,n)=>({...g,hue:Math.round((262+n*137.508)%360),light:[56,64,49][n%3]}));
+}
 // Follow only the effective single-parent tree of the current view.
 export function loreBranch(ideas,id){
  const root=ideas.find(i=>i.id===id);if(!root||root.state==='deleted')return [];

@@ -605,3 +605,11 @@ test('background image job retains all three distinct references after the compo
  const task=manager.start({id:'reference-test',state:'active'},{key:'fake',prompt:'Complete prompt',subjectReference:personal,raceReference:race,reference:style});
  ready();assert.equal(await task,true);assert.equal(received.subjectReference,personal);assert.equal(received.raceReference,race);assert.equal(received.reference,style);assert.equal(received.prompt,'Complete prompt');
 });
+test('groups: branches of IVALIS and independent constellations, never a lone idea; one hue each, kept when a group is added',async()=>{
+ const {loreGroups}=await import('./lore-types.js');const idea=(id,parent_id=null,title=id,n=0)=>({id,parent_id,title,category:'world',state:'active',created_at:n});
+ const ideas=[idea('core',null,'IVALIS',0),idea('nord','core','Nord',1),idea('ville','nord','Ville',2),idea('tour','ville','Tour',3),idea('seule','core','Seule',4),idea('ile',null,'Île',5),idea('port','ile','Port',6),idea('perdue',null,'Perdue',7)];
+ const groups=loreGroups(ideas);assert.deepEqual(groups.map(g=>[g.id,[...g.ids].sort()]),[['nord',['nord','tour','ville']],['ile',['ile','port']]]);
+ assert.notEqual(groups[0].hue,groups[1].hue);
+ const more=loreGroups([...ideas,idea('sud','core','Sud',8),idea('cap','sud','Cap',9)]);assert.deepEqual(more.slice(0,2).map(g=>g.hue),groups.map(g=>g.hue));assert.equal(new Set(more.map(g=>g.hue)).size,3);
+ assert.deepEqual(loreGroups([idea('a','b'),idea('b','a')]).map(g=>g.ids.length),[2]);
+});

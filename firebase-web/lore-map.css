@@ -211,8 +211,7 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 @media(max-width:600px){#loreTree.lore-fullscreen .lore-map-navigation .lore-type-filters{margin-left:-54px;width:calc(100% + 54px);max-width:calc(100% + 54px);justify-content:center}}
 @media(max-width:360px){#loreTree.lore-fullscreen .lore-type-filter{font-size:.75rem;padding:.38rem .35rem;gap:.22rem}#loreTree.lore-fullscreen .lore-map-navigation .lore-type-filters{justify-content:flex-start}}
 
-/* Illustrated atlas cards. The image is a decorative, bottom-weighted layer;
-   typography, votes, existing silhouettes and graph geometry remain intact. */
+/* Atlas cards. */
 .lore-tile{
   --lore-card-base:linear-gradient(155deg,color-mix(in srgb,var(--lore-tone) 7%,#111c27),#10131c 78%);
   isolation:isolate;background:var(--lore-card-base);
@@ -228,28 +227,18 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
   position:relative;z-index:3;text-shadow:0 1px 3px #070a11,0 0 6px #080b12;
 }
 .lore-tile .lore-score{background:#101820dc}
-.lore-tile.lore-with-photo>.lore-tile-art{
-  position:absolute;display:block;inset:1px;width:calc(100% - 2px);height:calc(100% - 2px);
-  object-fit:cover;object-position:center 40%;padding-top:22px;border-radius:inherit;pointer-events:none;z-index:1;
-  -webkit-mask-image:linear-gradient(to bottom,transparent 0%,transparent 29%,rgba(0,0,0,.13) 49%,rgba(0,0,0,.5) 74%,rgba(0,0,0,.98) 100%);
-  mask-image:linear-gradient(to bottom,transparent 0%,transparent 29%,rgba(0,0,0,.13) 49%,rgba(0,0,0,.5) 74%,rgba(0,0,0,.98) 100%);
-}
-.lore-tile.lore-with-photo>.lore-tile-art:not([src]){display:none}
+/* An illustrated idea shows a much stronger gradient, never the picture: it is
+   loaded only when the idea or its preview is opened. */
+.lore-tile.lore-with-photo{--lore-card-base:linear-gradient(155deg,color-mix(in srgb,var(--lore-photo-tone,var(--lore-tone)) 16%,#15182a) 8%,color-mix(in srgb,var(--lore-photo-tone,var(--lore-tone)) 46%,#1a1730) 62%,color-mix(in srgb,var(--lore-photo-tone,var(--lore-tone)) 74%,#241d3d))}
+.lore-tile.lore-with-photo[data-type=monsters]{--lore-photo-tone:#e08a97}
+.lore-tile.lore-with-photo[data-type=characters]{--lore-photo-tone:#7fa9e6}
 .lore-tile.lore-with-photo:not([data-type=monsters],[data-type=characters]){justify-content:flex-start;gap:6px}
 .lore-tile.lore-with-photo .lore-vote-count{color:#ddd9e6}
 .lore-tile.lore-awaiting.lore-with-photo .lore-vote-count{color:var(--lore-tone)}
-.lore-tile.lore-with-photo:is([data-type=monsters],[data-type=characters])>.lore-tile-art{
-  object-position:center 40%;padding-top:26px;
-  -webkit-mask-image:linear-gradient(to bottom,transparent 0%,transparent 24%,rgba(0,0,0,.12) 45%,rgba(0,0,0,.67) 70%,black 100%);
-  mask-image:linear-gradient(to bottom,transparent 0%,transparent 24%,rgba(0,0,0,.12) 45%,rgba(0,0,0,.67) 70%,black 100%);
-}
 .lore-tile:is(.lore-unread-idea,.lore-awaiting)::after{z-index:2}
 .lore-tile:is(.lore-unread-idea,.lore-awaiting) .lore-tile-top,.lore-tile:is(.lore-unread-idea,.lore-awaiting) .lore-tile-title,.lore-tile:is(.lore-unread-idea,.lore-awaiting) .lore-vote-count{z-index:3}
 .lore-tile .lore-hexagon-outline,.lore-tile.lore-awaiting .lore-outline{z-index:4}
 
-/* Move the image within its fixed, faded frame, so the central subject sits
-   below the darkest part of the mask, without changing node dimensions. */
-.lore-tile.lore-with-photo[data-type=characters]>.lore-tile-art{padding-top:32px}
 #loreTree .lore-map-visibility.lore-spotlight-dim{filter:brightness(.32)}
 
 /* Type-specific outlines are fixed; the score pill still uses the vote tone. */
@@ -259,22 +248,6 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 .lore-tile[data-type=monsters] .lore-outline circle,.lore-tile[data-type=characters] .lore-hexagon-outline polygon{stroke:var(--lore-outline-tone)}
 .lore-tile[data-type=monsters][data-tone=top]{box-shadow:inset 0 0 12px color-mix(in srgb,var(--lore-outline-tone) 10%,transparent),0 0 16px color-mix(in srgb,var(--lore-outline-tone) 19%,transparent)}
 .lore-tile[data-type=monsters]:hover:not(.lore-awaiting){box-shadow:0 0 25px color-mix(in srgb,var(--lore-outline-tone) 20%,transparent)}
-
-/* Creature portraits: shift the image itself downward inside an independent
-   circular mask. The middle of the source now reaches the clear lower zone
-   instead of having its head hidden by the dark upper gradient. The first
-   30% is transparent, covering the image’s leading edge at 24% by 6%. */
-.lore-tile[data-type=monsters]>.lore-creature-art-frame{
-  position:absolute;display:block;inset:1px;overflow:hidden;border-radius:50%;
-  z-index:1;pointer-events:none;
-  -webkit-mask-image:linear-gradient(to bottom,transparent 0%,transparent 30%,rgba(0,0,0,.025) 36%,rgba(0,0,0,.12) 43%,rgba(0,0,0,.28) 50%,rgba(0,0,0,.49) 57%,rgba(0,0,0,.70) 64%,rgba(0,0,0,.87) 71%,rgba(0,0,0,.97) 78%,black 86%);
-  mask-image:linear-gradient(to bottom,transparent 0%,transparent 30%,rgba(0,0,0,.025) 36%,rgba(0,0,0,.12) 43%,rgba(0,0,0,.28) 50%,rgba(0,0,0,.49) 57%,rgba(0,0,0,.70) 64%,rgba(0,0,0,.87) 71%,rgba(0,0,0,.97) 78%,black 86%);
-}
-.lore-creature-art-frame>.lore-tile-art{
-  display:block;width:100%;height:100%;padding:0;object-fit:cover;
-  object-position:50% 20%;transform:translateY(24%);pointer-events:none;
-}
-.lore-creature-art-frame>.lore-tile-art:not([src]){display:none}
 
 /* Compact, labelled pictograms and a disposable text-search chip. */
 .lore-compact-filters{display:flex;align-items:center;gap:6px;min-width:0}
@@ -345,16 +318,6 @@ html.lore-photo-active,html.lore-photo-active body{overflow:hidden;overscroll-be
 .lore-image-wait-dots>span:nth-child(3){animation-delay:.28s}
 @keyframes lore-image-wait-hop{0%,60%,100%{transform:translateY(0);opacity:.62}30%{transform:translateY(-5px);opacity:1}}
 @media(prefers-reduced-motion:reduce){.lore-image-wait-dots>span{animation:none;opacity:1}}
-
-/* Character portrait: align the upper source, move it down to reveal the face,
-   and fade the upper edge before it enters the visible hexagon. */
-.lore-tile[data-type=characters]>.lore-character-art-frame{
- position:absolute;display:block;inset:1px;overflow:hidden;z-index:1;pointer-events:none;
- -webkit-mask-image:linear-gradient(to bottom,transparent 0%,transparent 31%,rgba(0,0,0,.04) 35%,rgba(0,0,0,.30) 41%,rgba(0,0,0,.67) 49%,rgba(0,0,0,.93) 58%,black 66%);
- mask-image:linear-gradient(to bottom,transparent 0%,transparent 31%,rgba(0,0,0,.04) 35%,rgba(0,0,0,.30) 41%,rgba(0,0,0,.67) 49%,rgba(0,0,0,.93) 58%,black 66%);
-}
-.lore-character-art-frame>.lore-tile-art{display:block;width:100%;height:100%;padding:0;object-fit:cover;object-position:50% 0%;transform:translateY(29%);pointer-events:none}
-.lore-character-art-frame>.lore-tile-art:not([src]){display:none}
 
 /* Background tasks remain unobtrusive and accessible on all Atelier tabs. */
 .lore-image-job-panel{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));z-index:1100;width:min(330px,calc(100vw - 24px));border:1px solid #625582;border-radius:15px;background:#171726f5;box-shadow:0 6px 26px #0008;color:var(--fg);overflow:hidden}
@@ -550,3 +513,52 @@ html.atelier-ipad #loreTree.lore-fullscreen.lore-bottom-controls .lore-map-navig
 .lore-personal-preview:empty{display:none}
 .lore-personal-thumbnail{display:block;max-width:100%;max-height:120px;border-radius:8px;object-fit:contain}
 .lore-prompt-personal-reference .lore-prompt-status{overflow-wrap:anywhere}
+
+/* Many ideas to handle: a fixed red instead of dozens of heartbeats. */
+.lore-calm .lore-tile:is(.lore-unread-idea,.lore-awaiting)::after{animation:none;opacity:.34}
+/* Seen from afar only the titles stay, larger. */
+.lore-far .lore-tile>:is(.lore-tile-top,.lore-vote-count){display:none}
+#loreTree .lore-far .lore-tile{justify-content:center;text-align:center}
+.lore-far .lore-tile .lore-tile-title{font-size:1.75rem;line-height:1.08;max-height:none;-webkit-line-clamp:3}
+.lore-far .lore-tile[data-type=monsters] .lore-tile-title,.lore-far .lore-tile[data-type=characters] .lore-tile-title{font-size:1.35rem}
+
+/* Closed groups: a row of cut stones along the bottom of the window. The row
+   stays in sight even when the map is taller than the screen. */
+.lore-group-dock{position:sticky;z-index:7;bottom:0;height:172px;margin-top:-172px;box-sizing:border-box;display:flex;align-items:flex-end;padding:0 14px 12px;border-radius:0 0 18px 18px;overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-x;pointer-events:none;background:linear-gradient(to top,#0c0a16e0,#0c0a1670 55%,transparent)}
+#loreTree.lore-fullscreen .lore-group-dock{position:absolute;left:0;right:0;margin:0;border-radius:0;padding:0 max(14px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left))}
+#loreTree.lore-fullscreen.lore-bottom-controls .lore-group-dock{bottom:var(--lore-controls,0px);padding-bottom:10px}
+.lore-group-dock::-webkit-scrollbar{display:none}.lore-group-dock[hidden],.lore-group[hidden]{display:none!important}
+.lore-group-dock::before,.lore-group-dock::after{content:"";margin:auto}
+.lore-group{--stone:hsl(var(--hue) 66% var(--light));position:relative;flex:none;width:176px;height:145px;margin:0 -17px;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:none;color:#fff;box-shadow:none;pointer-events:none;touch-action:pan-x;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;filter:drop-shadow(0 0 9px hsl(var(--hue) 80% 60%/.38));transition:transform .22s ease,filter .22s ease}
+.lore-group:hover{background:none;transform:translateY(-6px);filter:drop-shadow(0 0 14px hsl(var(--hue) 85% 65%/.7))}
+.lore-group:active{transform:translateY(-2px) scale(.97)}
+.lore-group>*{pointer-events:none}
+.lore-group svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.lore-group path{stroke-linejoin:round}
+/* Only the stone itself answers, not the empty corners around it. */
+.lore-group .lore-group-body{pointer-events:auto;cursor:pointer;fill:color-mix(in srgb,var(--stone) 60%,#100b1f);stroke:color-mix(in srgb,var(--stone) 80%,#fff);stroke-width:5}
+.lore-group-lit{fill:color-mix(in srgb,var(--stone) 80%,#fff);opacity:.36}
+.lore-group-shade{fill:#080512;opacity:.34}
+.lore-group-base{fill:#080512;opacity:.14}
+.lore-group-edge{fill:none;stroke:#fff;stroke-width:.9;opacity:.4}
+.lore-group-spark{fill:#fff;opacity:.2}
+.lore-group:focus-visible{outline:none}.lore-group:focus-visible .lore-group-body{stroke:#fff}
+.lore-group-name{position:absolute;left:43px;right:43px;top:67px;height:44px;display:flex;align-items:center;justify-content:center;text-align:center;text-wrap:balance;font:700 .95rem/1.1 Georgia,'Times New Roman',serif;letter-spacing:.01em;text-shadow:0 1px 2px #000,0 0 6px #000b;overflow:hidden;overflow-wrap:anywhere}
+.lore-group-long .lore-group-name{left:35px;right:35px;font-size:.78rem}
+.lore-group-count{position:absolute;left:20px;right:20px;top:111px;text-align:center;font-size:.72rem;line-height:1.2;color:#fffd;text-shadow:0 1px 3px #000c}
+.lore-group-alert{position:absolute;left:50%;top:39px;transform:translateX(-50%);min-width:21px;height:21px;padding:0 5px;box-sizing:border-box;border-radius:11px;background:#c22f49;box-shadow:0 0 0 1.5px #ffffff90,0 2px 6px #0008;color:#fff;font-size:.76rem;font-weight:700;line-height:21px;text-align:center}
+.lore-group-alert[hidden]{display:none}
+#loreTree .lore-group.lore-spotlight-dim{filter:brightness(.4)}#loreTree .lore-group.lore-place-filter-dim{filter:brightness(.28)}
+@media(max-width:600px){.lore-group-dock{height:138px;margin-top:-138px}.lore-group{width:140px;height:115px;margin:0 -14px}.lore-group-name{left:33px;right:33px;top:51px;height:38px;font-size:.8rem}.lore-group-long .lore-group-name{left:27px;right:27px;font-size:.67rem}.lore-group-count{top:88px;font-size:.62rem}.lore-group-alert{top:29px;min-width:18px;height:18px;line-height:18px;font-size:.66rem}}
+@media(prefers-reduced-motion:reduce){.lore-group{transition:none}}
+.lore-group-loading .lore-group-name,.lore-group-loading .lore-group-count,.lore-group-loading .lore-group-alert{opacity:.25}
+.lore-group-loading::after,.lore-loading-ring{content:"";box-sizing:border-box;border-radius:50%;border:4px solid #ffffff40;border-top-color:#fff;animation:lore-loading-turn .8s linear infinite}
+.lore-group-loading::after{position:absolute;left:50%;top:60%;width:34px;height:34px;margin:-17px}
+@keyframes lore-loading-turn{to{transform:rotate(1turn)}}
+.lore-loading{display:grid;justify-items:center;gap:.8rem;padding:4rem 1rem;color:var(--muted)}.lore-loading-ring{width:42px;height:42px}
+.lore-group-chip{position:absolute;z-index:6;display:flex;align-items:center;gap:7px;min-height:0;max-width:260px;padding:5px 12px;border:1.5px solid #fff9;border-radius:15px;background:color-mix(in srgb,var(--group) 72%,#14101f);color:#fff;font-size:.85rem;font-weight:700;line-height:1.2;white-space:nowrap;transform:translate(-50%,-72%) scale(var(--lore-photo-scale,1));touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.lore-group-chip span:last-child{overflow:hidden;text-overflow:ellipsis}
+#loreGroupDialog{width:min(92vw,420px);padding:18px;border-radius:18px}#loreGroupDialog h2{font-size:1.2rem}#loreGroupDialog input{font-size:16px}#loreGroupDialog .actions button{min-height:44px}
+.lore-search-results{display:grid;grid-auto-rows:max-content;gap:6px;max-height:38dvh;overflow:auto;margin:.6rem 0}
+.lore-search-result{display:grid;gap:2px;text-align:left;padding:.5rem .7rem;min-height:44px}.lore-search-result small{color:var(--muted)}
+.lore-search-results:empty{display:none}
