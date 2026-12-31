@@ -555,7 +555,24 @@ test('one shared profile per race reuses existing male storage and reference wit
  assert.match(result,/ne doivent pas imposer un sexe différent/);
  assert.doesNotMatch(result,/SEXE DE RÉFÉRENCE/);
  const source=readFileSync(new URL('./lore-map.js',import.meta.url),'utf8');
- assert.ok(source.includes("'/api/lore-races/'+loreSharedRaceKey(race)"));
- assert.ok(source.includes("'race/'+loreSharedRaceKey(race)"));
+ assert.ok(source.includes("'/api/lore-races/'+loreSharedRaceKey(race,age)"));
+ assert.ok(source.includes("'race/'+loreSharedRaceKey(race,age)"));
  assert.doesNotMatch(source,/choosePromptSex|raceSexLabel|lore-race-sexes/);
+});
+
+test('Ophiors alone have four age-specific profiles and explicit prompt age',async()=>{
+ const {loreRaces,loreRaceAges,loreSharedRaceKey,loreRaceProfile,loreImagePrompt}=await import('./lore-prompt.js');
+ const race=loreRaces.find(r=>r.name==='Ophior');
+ assert.deepEqual(loreRaceAges(race).map(a=>a.id),['un','deux','trois','quatre']);
+ const ages=loreRaceAges(race);
+ assert.equal(new Set(ages.map(a=>loreSharedRaceKey(race,a.id))).size,4);
+ assert.equal(new Set(ages.map(a=>a.description)).size,4);
+ for(const a of ages){
+  assert.equal(loreRaceProfile(loreSharedRaceKey(race,a.id)).description,a.description);
+  const p=loreImagePrompt({title:'Test',details:'Portrait',category:'characters'},{race,age:a.id,raceReference:true});
+  assert.ok(p.includes('ÂGE DE LA RACE : '+a.label));
+  assert.ok(p.includes(a.description));assert.match(p,/Race exclusivement féminine/);
+ }
+ for(const r of loreRaces.filter(r=>r!==race))assert.deepEqual(loreRaceAges(r),[]);
+ assert.ok(loreRaceProfile('ophior_male'));assert.equal(loreRaceProfile('ophior_age_cinq'),undefined);
 });

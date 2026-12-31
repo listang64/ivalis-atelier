@@ -19,16 +19,27 @@ export const loreRaceSexes=[['male','Mâle'],['femelle','Femelle']];
 export const loreRaceKey=(race,sex)=>race.name.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()+'_'+sex;
 // Keep the former male slot as the shared race profile, including its Cloudinary image.
 // The old female slots remain intact for backwards compatibility.
-export const loreSharedRaceKey=race=>loreRaceKey(race,'male');
+export const loreOphiorAges=[
+ {id:'un',label:'Premier âge',description:'Ophior adulte exclusivement féminine et élancée. Visage humain, peau brun clair légèrement striée, écorce fine et peu développée. Petites cornes de faune ligneuses, chevelure de racines ou de feuillage, yeux lumineux aux iris nervurés. Quatre doigts par main et sabots fendus.'},
+ {id:'deux',label:'Deuxième âge',description:'Ophior exclusivement féminine et élancée au visage humain et à la peau couleur bois. Écorce développée sur les épaules, les membres et le torse. Cornes de faune plus prononcées, chevelure de racines ou de feuillage, yeux lumineux. Quatre doigts par main et sabots fendus.'},
+ {id:'trois',label:'Troisième âge',description:'Ophior exclusivement féminine au visage adulte partiellement marqué par l’écorce. Corps recouvert de plaques de bois superposées, cornes de faune imposantes, longue chevelure végétale, fines fissures de sève dorée lumineuse. Quatre doigts par main et sabots fendus.'},
+ {id:'quatre',label:'Quatrième âge',description:'Ophior exclusivement féminine, grande et robuste, au corps presque entièrement recouvert d’écorce épaisse et profondément striée. Visage humain sculpté dans le bois, grandes cornes sinueuses, racines épaisses et mousse, fissures de sève lumineuse marquées. Quatre doigts par main et sabots fendus.'}
+];
+export const loreRaceAges=race=>race?.name==='Ophior'?loreOphiorAges:[];
+export const loreAgeProfile=(race,age)=>loreRaceAges(race).find(a=>a.id===age);
+export const loreSharedRaceKey=(race,age=null)=>loreAgeProfile(race,age)?'ophior_age_'+age:loreRaceKey(race,'male');
 export const loreRaceProfiles=loreRaces.flatMap(race=>loreRaceSexes.map(([sex,label])=>({id:loreRaceKey(race,sex),race:race.name,sex,label,description:loreRaceAnatomy(race)})));
-export const loreRaceProfile=id=>loreRaceProfiles.find(p=>p.id===id);
+export const loreAgeProfiles=loreOphiorAges.map(a=>({...a,id:'ophior_age_'+a.id,race:'Ophior',age:a.id}));
+export const loreRaceProfile=id=>loreAgeProfiles.find(p=>p.id===id)??loreRaceProfiles.find(p=>p.id===id);
+export const loreRaceDefault=(race,age)=>loreAgeProfile(race,age)?.description??loreRaceAnatomy(race);
+
 
 export const loreIdeaPromptText=idea=>[idea.title,lorePlainText(idea.details)].filter(Boolean).join('\n\n');
 
 // The game uses one shared artistic direction, then type-specific staging.
 // Keep the exact Ivalis visual brief as the common fallback, and allow the
 // current game directive to replace it explicitly, without accessing the game's private DB.
-export function loreImagePrompt(idea,{ideaText=loreIdeaPromptText(idea),race=null,raceText=null,sex=null,style=ivalisVisualStyle,reference=false,raceReference=false}={}){
+export function loreImagePrompt(idea,{ideaText=loreIdeaPromptText(idea),race=null,raceText=null,sex=null,age=null,style=ivalisVisualStyle,reference=false,raceReference=false}={}){
  const place=idea.is_place===true,character=idea.category==='characters'&&!place,creature=idea.category==='monsters'&&!place;
  const art=String(style||'').trim()||ivalisVisualStyle;
  const styleBlock=[
@@ -36,17 +47,18 @@ export function loreImagePrompt(idea,{ideaText=loreIdeaPromptText(idea),race=nul
   art,
   'CE N’EST PAS UNE PHOTOGRAPHIE : aucun rendu 3D, photoréaliste, photographique ou de capture de jeu vidéo. Conserver une esthétique d’animation 2D haut de gamme. Aucun texte, titre, logo ou inscription.'
  ];
- const anatomy=raceText??loreRaceAnatomy(race),sexLabel=loreRaceSexes.find(([id])=>id===sex)?.[1];
+ const anatomy=raceText??loreRaceDefault(race,age),ageLabel=loreAgeProfile(race,age)?.label,sexLabel=loreRaceSexes.find(([id])=>id===sex)?.[1];
  const sexBlock=sexLabel?['SEXE DE RÉFÉRENCE : '+sexLabel]:[];
+ const ageBlock=ageLabel?['ÂGE DE LA RACE : '+ageLabel+' — respecter cette étape de développement.']:[];
  const raceBlock=!race?[]:character?[
   'RACE DU PERSONNAGE : '+race.name,
-  ...sexBlock,
+  ...sexBlock,...ageBlock,
   ...(anatomy?['ANATOMIE OBLIGATOIRE — '+race.name+' : '+anatomy]:[]),
   'Respecte exactement la morphologie, les proportions, le visage, la peau et les attributs de cette race. Aucun métissage ni attribut d’une autre espèce. Adapte les vêtements à cette anatomie.',
-  ...(!sexLabel?['Le sexe, l’âge et les particularités du personnage sont ceux du sujet à illustrer ; le descriptif et l’image de référence de la race ne doivent pas imposer un sexe différent.']:[])
+  ...(ageLabel?['Race exclusivement féminine ; respecter le stade d’âge sélectionné, ainsi que les autres particularités individuelles décrites.']:!sexLabel?['Le sexe, l’âge et les particularités du personnage sont ceux du sujet à illustrer ; le descriptif et l’image de référence de la race ne doivent pas imposer un sexe différent.']:[])
  ]:[
   'RACE DE RÉFÉRENCE : '+race.name,
-  ...sexBlock,
+  ...sexBlock,...ageBlock,
   ...(anatomy?['DESCRIPTION DE LA RACE — '+race.name+' : '+anatomy]:[]),
   place?'Contexte culturel et visuel uniquement : ne représenter aucun membre de cette race, aucun personnage ni aucune créature. La contrainte de lieu sans habitants est prioritaire.':'Utiliser cette description pour les individus de cette race explicitement présents dans le sujet, ou pour adapter les objets et le décor à leur morphologie si le sujet le demande. Ne pas ajouter de personnage absent du sujet, ni transformer une créature d’une autre espèce ; le sujet à illustrer prime.'
  ];
@@ -63,7 +75,7 @@ export function loreImagePrompt(idea,{ideaText=loreIdeaPromptText(idea),race=nul
   'COMPOSITION IVALIS — illustration de concept art cohérente, sujet principal immédiatement lisible, détail et éclairage maîtrisés, composition libre et équilibrée, marge périphérique, sans zone réservée au texte.'
  ];
  // Joined images are sent in this order: race first, then visual style.
- const raceRef=race&&raceReference?['IMAGE DE LA RACE JOINTE'+(reference?' (première image)':'')+' : elle montre un exemple de la race '+race.name+(sexLabel?', '+sexLabel.toLowerCase():'')+'. '+(place?'En reprendre uniquement les matières, les motifs et les couleurs ; ne représenter aucun être vivant.':'En reprendre fidèlement la morphologie, les proportions, le visage, la peau ou le pelage et les attributs distinctifs pour les individus de cette race. '+(character?'':'Ne pas ajouter de personnage absent du sujet. ')+'Ne pas recopier son identité, sa pose, son cadrage, sa tenue, son décor ni son style de dessin.')]:[];
+ const raceRef=race&&raceReference?['IMAGE DE LA RACE JOINTE'+(reference?' (première image)':'')+' : elle montre un exemple de la race '+race.name+(ageLabel?', '+ageLabel.toLowerCase():'')+(sexLabel?', '+sexLabel.toLowerCase():'')+'. '+(place?'En reprendre uniquement les matières, les motifs et les couleurs ; ne représenter aucun être vivant.':'En reprendre fidèlement la morphologie, les proportions, le visage, la peau ou le pelage et les attributs distinctifs pour les individus de cette race. '+(character?'':'Ne pas ajouter de personnage absent du sujet. ')+'Ne pas recopier son identité, sa pose, son cadrage, sa tenue, son décor ni son style de dessin.')]:[];
  const ref=reference?['IMAGE DE RÉFÉRENCE JOINTE'+(raceRef.length?' (seconde image)':'')+' : utiliser ses couleurs, son trait, ses aplats, ses ombres et sa finition comme référence de direction artistique uniquement. Ne pas recopier le sujet, le visage, la pose, le cadrage ou le décor de la référence ; représenter exclusivement le sujet décrit.']: [];
  return [...styleBlock,'Contexte de l’univers : Antique Fantastique (Mythic Ancient Fantasy, Antiquité Magique). Antiquité gréco-romaine et magie : bronze, cuir, lin, casques à cimier, chitons et capes. Jamais d’armure de plates médiévale, jamais d’arbalète ni d’arme à feu.',...raceBlock,'SUJET À ILLUSTRER :',ideaText.trim(),...raceRef,...ref,...staging].filter(Boolean).join('\n\n');
 }

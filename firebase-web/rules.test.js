@@ -254,3 +254,16 @@ test('shared race profiles preserve private member access, two sex records and r
  await assertFails(setDoc(doc(n,'lore_race_profiles','vargen_male'),{...row,rev:2,updated_by:'ben'}));
  await assertFails(setDoc(doc(n,'lore_race_profiles','bad_male'),{...row,id:'bad_male',rev:1}));
 });
+
+test('four age profiles accept member-only saving, reject invalid ages, and preserve independent revisions',async()=>{
+ for(const age of ['un','deux','trois','quatre']){
+  const id='ophior_age_'+age,path='/api/lore-races/'+id;
+  assert.equal((await (await call(a,path)).json()).rev,0);
+  const r=await call(a,path,'PUT',{rev:0,description:'Description '+age});assert.equal(r.status,200,await r.clone().text());
+  assert.equal((await (await call(c,path)).json()).description,'Description '+age);
+  await assertFails(getDoc(doc(x,'lore_race_profiles',id)));
+ }
+ const row=(await getDoc(doc(n,'lore_race_profiles','ophior_age_un'))).data();
+ await assertFails(setDoc(doc(n,'lore_race_profiles','ophior_age_cinq'),{...row,id:'ophior_age_cinq'}));
+ await assertFails(setDoc(doc(x,'lore_race_profiles','ophior_age_un'),{...row,rev:2,description:'Other'}));
+});

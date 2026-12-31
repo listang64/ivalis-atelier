@@ -1,4 +1,4 @@
-import {loreImagePrompt,loreRaces,loreIdeaPromptText,ivalisVisualStyle,loreRaceAnatomy,loreSharedRaceKey} from './lore-prompt.js';
+import {loreImagePrompt,loreRaces,loreIdeaPromptText,ivalisVisualStyle,loreRaceDefault,loreSharedRaceKey,loreRaceAges,loreAgeProfile} from './lore-prompt.js';
 import {createLoreEditor,isStructuredLore,loreRows} from './lore-editor.js';
 import {localImageKey,generateLoreImage,imageSize,localImageProfile,saveLocalImageProfile,imageProfileFor,imageKind,imageModels,imageQualities,acceptableReference} from './openai-image.js';
 import {reviewRuns} from './lore-review.js';
@@ -220,11 +220,12 @@ function mountLore(){
  const promptClose=button('×',()=>promptDialog.close(),'lore-detail-icon');promptClose.setAttribute('aria-label','Fermer');promptHeader.append(promptTitle,promptClose);promptDialog.append(promptHeader,promptBody);document.body.append(promptDialog);
  // Profiles are shared through authenticated Firestore; no browser-local copy
  // can silently override a newer edit by the other member.
- async function raceRequest(race,method='GET',body){const r=await fetch('/api/lore-races/'+loreSharedRaceKey(race),{method,cache:'no-store',...(body?{body:JSON.stringify(body)}:{})});const value=await r.json();if(!r.ok)throw Error(value?.error||'Impossible de charger le descriptif.');return value;}
- const raceImagePath=race=>'race/'+loreSharedRaceKey(race);
+ async function raceRequest(race,age=null,method='GET',body){const r=await fetch('/api/lore-races/'+loreSharedRaceKey(race,age),{method,cache:'no-store',...(body?{body:JSON.stringify(body)}:{})});const value=await r.json();if(!r.ok)throw Error(value?.error||'Impossible de charger le descriptif.');return value;}
+ const raceImagePath=(race,age=null)=>'race/'+loreSharedRaceKey(race,age);
  // null: no image for this race (or Cloudinary not connected yet).
- async function raceImage(race){try{const res=await imageRequest(raceImagePath(race));return res.status===204?null:await res.blob();}catch(e){if([404,428].includes(e.status))return null;throw e;}}
- function raceImageNode(blob,race){const img=el('img',null,'lore-race-image'),url=URL.createObjectURL(blob);img.alt='Image de référence : '+race.name;img.onload=img.onerror=()=>URL.revokeObjectURL(url);img.src=url;return img;}
+ async function raceImage(race,age=null){try{const res=await imageRequest(raceImagePath(race,age));return res.status===204?null:await res.blob();}catch(e){if([404,428].includes(e.status))return null;throw e;}}
+ function raceImageNode(blob,race,age=null){const img=el('img',null,'lore-race-image'),url=URL.createObjectURL(blob);img.alt='Image de référence : '+raceLabel(race,age);img.onload=img.onerror=()=>URL.revokeObjectURL(url);img.src=url;return img;}
+ const raceLabel=(race,age)=>race.name+(loreAgeProfile(race,age)?' · '+loreAgeProfile(race,age).label:'');
  const raceSettings=el('dialog',null,'lore-race-settings'),raceSettingsTitle=el('h2','Races'),raceSettingsHeader=el('header'),raceSettingsClose=button('×',()=>closeRaceSettings(),'lore-detail-icon'),raceSettingsBody=el('div',null,'lore-prompt-body');
  raceSettings.id='atelierRaceDialog';raceSettingsTitle.id='atelierRaceTitle';raceSettings.setAttribute('aria-labelledby',raceSettingsTitle.id);raceSettingsClose.setAttribute('aria-label','Fermer');raceSettingsHeader.append(raceSettingsTitle,raceSettingsClose);raceSettings.append(raceSettingsHeader,raceSettingsBody);document.body.append(raceSettings);
  const raceSettingsOpen=button('Races',()=>{const settings=$('atelierSettings');if(settings)settings.open=false;raceSettings.showModal();void loadRaceSettings(loreRaces[0]);});raceSettingsOpen.id='atelierRaces';raceSettingsOpen.setAttribute('aria-haspopup','dialog');$('settingsPanel')?.insertBefore(raceSettingsOpen,$('accessLogout'));
@@ -234,48 +235,55 @@ function mountLore(){
  function closeRaceSettings(){if(canLeaveRace())raceSettings.close();}
  raceSettings.addEventListener('cancel',e=>{e.preventDefault();closeRaceSettings();});
  raceSettings.addEventListener('close',()=>{raceSettingsSequence++;raceSettingsField=null;raceSettingsBusy=false;raceSettingsBody.replaceChildren();if($('settingsToggle'))$('settingsToggle').focus({preventScroll:true});});
- async function loadRaceSettings(race,force=false){
-  if(!force&&!canLeaveRace())return;const seq=++raceSettingsSequence;raceSettingsField=null;
+ async function loadRaceSettings(race,age=null,force=false){
+  if(!force&&!canLeaveRace())return;age=loreAgeProfile(race,age)?.id??loreRaceAges(race)[0]?.id??null;const seq=++raceSettingsSequence;raceSettingsField=null;
   const races=el('div',null,'lore-prompt-races'),status=el('p','Chargement…','lore-prompt-status');status.setAttribute('role','status');
   for(const entry of loreRaces){const b=button(entry.name,()=>void loadRaceSettings(entry));b.classList.toggle('active',entry===race);b.setAttribute('aria-pressed',String(entry===race));races.append(b);}
-  raceSettingsBody.replaceChildren(el('p','Un descriptif et une image de référence par race, partagés entre Nico et Ben.','lore-byline'),races,status);
-  try{const profile=await raceRequest(race);if(seq!==raceSettingsSequence||!raceSettings.open)return;raceSettingsRev=profile.rev;raceSettingsSaved=profile.description;
-   const label=el('label',race.name),field=el('textarea');field.id='atelierRaceDescription';field.rows=12;field.value=profile.description;field.placeholder='Aucun descriptif spécifique pour le moment.';label.append(field);raceSettingsField=field;
-   const actions=el('div',null,'lore-prompt-buttons'),reset=button('Descriptif du jeu',()=>{field.value=loreRaceAnatomy(race);status.textContent='Descriptif de base restauré dans le brouillon. Enregistre pour le conserver.';}),save=button('Enregistrer',async()=>{if(raceSettingsBusy)return;raceSettingsBusy=true;save.disabled=true;reset.disabled=true;field.readOnly=true;status.textContent='Enregistrement…';try{const next=await raceRequest(race,'PUT',{description:field.value,rev:raceSettingsRev});if(seq!==raceSettingsSequence)return;raceSettingsRev=next.rev;raceSettingsSaved=next.description;status.textContent='Descriptif enregistré.';}catch(e){if(seq===raceSettingsSequence)status.textContent=e.message;}finally{if(seq===raceSettingsSequence){raceSettingsBusy=false;save.disabled=false;reset.disabled=false;field.readOnly=false;}}},'primary');
-   save.id='atelierRaceSave';actions.append(reset,save);status.textContent='';raceSettingsBody.append(label,actions,raceImageSettings(race,seq));
-  }catch(e){if(seq===raceSettingsSequence&&raceSettings.open){status.textContent=e.message;raceSettingsBody.append(button('Réessayer',()=>void loadRaceSettings(race,true)));}}
+  const ages=el('div',null,'lore-race-ages');ages.id='atelierRaceAges';for(const entry of loreRaceAges(race)){const b=button(entry.label,()=>void loadRaceSettings(race,entry.id));b.classList.toggle('active',entry.id===age);b.setAttribute('aria-pressed',String(entry.id===age));ages.append(b);}
+  raceSettingsBody.replaceChildren(el('p','Descriptifs et images de référence partagés entre Nico et Ben.','lore-byline'),races,...(ages.children.length?[ages]:[]),status);
+  try{const profile=await raceRequest(race,age);if(seq!==raceSettingsSequence||!raceSettings.open)return;raceSettingsRev=profile.rev;raceSettingsSaved=profile.description;
+   const label=el('label',raceLabel(race,age)),field=el('textarea');field.id='atelierRaceDescription';field.rows=12;field.value=profile.description;field.placeholder='Aucun descriptif spécifique pour le moment.';label.append(field);raceSettingsField=field;
+   const actions=el('div',null,'lore-prompt-buttons'),reset=button('Descriptif du jeu',()=>{field.value=loreRaceDefault(race,age);status.textContent='Descriptif de base restauré dans le brouillon. Enregistre pour le conserver.';}),save=button('Enregistrer',async()=>{if(raceSettingsBusy)return;raceSettingsBusy=true;save.disabled=true;reset.disabled=true;field.readOnly=true;status.textContent='Enregistrement…';try{const next=await raceRequest(race,age,'PUT',{description:field.value,rev:raceSettingsRev});if(seq!==raceSettingsSequence)return;raceSettingsRev=next.rev;raceSettingsSaved=next.description;status.textContent='Descriptif enregistré.';}catch(e){if(seq===raceSettingsSequence)status.textContent=e.message;}finally{if(seq===raceSettingsSequence){raceSettingsBusy=false;save.disabled=false;reset.disabled=false;field.readOnly=false;}}},'primary');
+   save.id='atelierRaceSave';actions.append(reset,save);status.textContent='';raceSettingsBody.append(label,actions,raceImageSettings(race,age,seq));
+  }catch(e){if(seq===raceSettingsSequence&&raceSettings.open){status.textContent=e.message;raceSettingsBody.append(button('Réessayer',()=>void loadRaceSettings(race,age,true)));}}
  }
  // Saved at once, independently of the text: replacing overwrites the old file on Cloudinary.
- function raceImageSettings(race,seq){
+ function raceImageSettings(race,age,seq){
   const box=el('section',null,'lore-settings-section'),view=el('div'),status=el('p',null,'lore-prompt-status'),buttons=el('div',null,'lore-prompt-buttons'),current=()=>seq===raceSettingsSequence;status.setAttribute('role','status');
   const picker=el('input');picker.type='file';picker.accept='image/*';picker.hidden=true;
-  const add=button('Joindre une image',()=>{picker.value='';picker.click();}),remove=button('Supprimer l’image',()=>{if(window.confirm('Supprimer définitivement cette image de l’Atelier et de Cloudinary ?'))void run('Suppression de l’image…',async()=>{await imageRequest(raceImagePath(race),{method:'DELETE'});show(null);return 'Image supprimée.';});});
+  const add=button('Joindre une image',()=>{picker.value='';picker.click();}),remove=button('Supprimer l’image',()=>{if(window.confirm('Supprimer définitivement cette image de l’Atelier et de Cloudinary ?'))void run('Suppression de l’image…',async()=>{await imageRequest(raceImagePath(race,age),{method:'DELETE'});show(null);return 'Image supprimée.';});});
   const retry=button('Réessayer',()=>void load());add.id='atelierRaceImageAdd';remove.id='atelierRaceImageRemove';
-  const show=blob=>{view.replaceChildren(...(blob?[raceImageNode(blob,race)]:[]));add.textContent=blob?'Remplacer l’image':'Joindre une image';add.hidden=false;remove.hidden=!blob;retry.hidden=true;};
+  const show=blob=>{view.replaceChildren(...(blob?[raceImageNode(blob,race,age)]:[]));add.textContent=blob?'Remplacer l’image':'Joindre une image';add.hidden=false;remove.hidden=!blob;retry.hidden=true;};
   async function run(message,work){if(raceSettingsBusy)return;raceSettingsBusy=true;add.disabled=remove.disabled=true;imageProgress(status,message,true);try{const done=await work();if(current())status.textContent=done;}catch(e){if(current())status.textContent=e.message;}finally{if(current()){raceSettingsBusy=false;add.disabled=remove.disabled=false;}}}
-  picker.onchange=()=>{const file=picker.files?.[0];if(file)void run('Envoi vers Cloudinary…',async()=>{const prepared=await prepareImage(file);await imageRequest(raceImagePath(race),{method:'POST',headers:{'Content-Type':prepared.type},body:prepared});show(prepared);return 'Image enregistrée.';});};
-  async function load(){add.hidden=remove.hidden=retry.hidden=true;imageProgress(status,'Chargement de l’image…',true);try{const blob=await raceImage(race);if(!current())return;show(blob);status.textContent='';}catch(e){if(current()){status.textContent=e.message;retry.hidden=false;}}}
+  picker.onchange=()=>{const file=picker.files?.[0];if(file)void run('Envoi vers Cloudinary…',async()=>{const prepared=await prepareImage(file);await imageRequest(raceImagePath(race,age),{method:'POST',headers:{'Content-Type':prepared.type},body:prepared});show(prepared);return 'Image enregistrée.';});};
+  async function load(){add.hidden=remove.hidden=retry.hidden=true;imageProgress(status,'Chargement de l’image…',true);try{const blob=await raceImage(race,age);if(!current())return;show(blob);status.textContent='';}catch(e){if(current()){status.textContent=e.message;retry.hidden=false;}}}
   buttons.append(retry,remove,add);box.append(el('h3','Image de référence'),el('p','Envoyée à l’IA avec le descriptif quand cette race est choisie.','lore-byline'),view,status,buttons,picker);void load();return box;
  }
  let promptRaceImage=null,promptRaceImageOn=false;
- let promptIdea=null,promptDraft='',promptRace=null,promptRaceDraft='',promptProfile=null,promptReference=null,promptRaceSequence=0;
- promptDialog.addEventListener('close',()=>{if(promptDialog.open)return;promptRaceSequence++;promptIdea=promptRace=promptRaceImage=promptProfile=promptReference=null;promptDraft=promptRaceDraft='';promptBody.replaceChildren();});
+ let promptIdea=null,promptDraft='',promptRace=null,promptAge=null,promptRaceDraft='',promptProfile=null,promptReference=null,promptRaceSequence=0;
+ promptDialog.addEventListener('close',()=>{if(promptDialog.open)return;promptRaceSequence++;promptIdea=promptRace=promptAge=promptRaceImage=promptProfile=promptReference=null;promptDraft=promptRaceDraft='';promptBody.replaceChildren();});
  detail.addEventListener('close',()=>{if(promptDialog.open)promptDialog.close();if(imageNeedsRefresh)void refresh();});
- function openLorePrompt(i){if(promptDialog.open||sending||imageJobLocked(i.id))return;promptIdea=i;promptDraft=loreIdeaPromptText(i);promptRace=null;promptRaceImage=null;promptRaceDraft='';promptProfile=localImageProfile();promptReference=null;promptDialog.showModal();if(i.category==='characters')choosePromptRace();else editPrompt();}
+ function openLorePrompt(i){if(promptDialog.open||sending||imageJobLocked(i.id))return;promptIdea=i;promptDraft=loreIdeaPromptText(i);promptRace=null;promptAge=null;promptRaceImage=null;promptRaceDraft='';promptProfile=localImageProfile();promptReference=null;promptDialog.showModal();if(i.category==='characters')choosePromptRace();else editPrompt();}
  function choosePromptRace(){
   const required=promptIdea.category==='characters';promptTitle.textContent='Choisir la race';const grid=el('div',null,'lore-prompt-races'),status=el('p',null,'lore-prompt-status');status.setAttribute('role','status');
   promptRaceSequence++;
-  for(const race of loreRaces){const choice=button(race.name,async()=>{
-   if(promptRace===race){editPrompt();return;}
-   const seq=++promptRaceSequence;for(const b of grid.children)b.disabled=true;status.textContent='Chargement du descriptif…';
-   try{const [profile,picture]=await Promise.all([raceRequest(race),raceImage(race)]);if(seq!==promptRaceSequence||!promptDialog.open)return;promptRace=race;promptRaceImage=picture;promptRaceImageOn=!!picture&&promptIdea.is_place!==true;promptRaceDraft=profile.description;editPrompt();}
-   catch(e){if(seq===promptRaceSequence&&promptDialog.open){status.textContent=e.message;for(const b of grid.children)b.disabled=false;}}
-  });if(promptRace===race)choice.classList.add('active');grid.append(choice);}
+  for(const race of loreRaces){const choice=button(race.name,()=>{if(loreRaceAges(race).length)choosePromptAge(race);else void selectPromptProfile(race,null,grid,status);});if(promptRace===race)choice.classList.add('active');grid.append(choice);}
   const explanation=required?'Sélectionne la race du personnage. Sa description et son anatomie seront ajoutées au prompt.':'Choisis une race de référence à joindre à cette illustration. Sa description sera ajoutée au prompt.';
   promptBody.replaceChildren(el('p',explanation,'lore-byline'),grid,status,button(required&&!promptRace?'Annuler':'← Revenir au prompt',()=>{promptRaceSequence++;if(required&&!promptRace)promptDialog.close();else editPrompt();},'lore-prompt-back'));
   grid.firstElementChild?.focus({preventScroll:true});
  }
- function composedPrompt(){return loreImagePrompt(promptIdea,{ideaText:promptDraft,race:promptRace,raceText:promptRaceDraft,style:promptProfile?.style,reference:!!promptReference,raceReference:!!joinedRaceImage()});}
+ function choosePromptAge(race){
+  promptTitle.textContent=race.name+' · choisir l’âge';const grid=el('div',null,'lore-race-ages'),status=el('p',null,'lore-prompt-status');grid.id='lorePromptAges';status.setAttribute('role','status');promptRaceSequence++;
+  for(const a of loreRaceAges(race)){const b=button(a.label,()=>void selectPromptProfile(race,a.id,grid,status));b.classList.toggle('active',promptRace===race&&promptAge===a.id);grid.append(b);}
+  promptBody.replaceChildren(el('p','Choisis l’âge à illustrer. Son descriptif et son image de référence seront utilisés.','lore-byline'),grid,status,button('← Races',choosePromptRace,'lore-prompt-back'));grid.firstElementChild?.focus({preventScroll:true});
+ }
+ async function selectPromptProfile(race,age,grid,status){
+  if(promptRace===race&&promptAge===age){editPrompt();return;}
+  const seq=++promptRaceSequence;for(const b of grid.children)b.disabled=true;status.textContent='Chargement du descriptif…';
+  try{const [profile,picture]=await Promise.all([raceRequest(race,age),raceImage(race,age)]);if(seq!==promptRaceSequence||!promptDialog.open)return;promptRace=race;promptAge=age;promptRaceImage=picture;promptRaceImageOn=!!picture&&promptIdea.is_place!==true;promptRaceDraft=profile.description;editPrompt();}
+  catch(e){if(seq===promptRaceSequence&&promptDialog.open){status.textContent=e.message;for(const b of grid.children)b.disabled=false;}}
+ }
+ function composedPrompt(){return loreImagePrompt(promptIdea,{ideaText:promptDraft,race:promptRace,age:promptAge,raceText:promptRaceDraft,style:promptProfile?.style,reference:!!promptReference,raceReference:!!joinedRaceImage()});}
  const joinedRaceImage=()=>promptRace&&promptRaceImageOn?promptRaceImage:null;
  async function copyPreparedPrompt(text,notice){
   let copied=false;
@@ -289,11 +297,11 @@ function mountLore(){
   const items=[desc,label];
   if(promptIdea.category!=='characters'){
    const raceActions=el('div',null,'lore-prompt-race-actions'),attach=button(promptRace?'Changer la race':'＋ Joindre une race',choosePromptRace,'lore-prompt-race-add');attach.id='lorePromptAddRace';raceActions.append(attach);
-   if(promptRace){const remove=button('Retirer la race',()=>{promptRace=null;promptRaceImage=null;promptRaceDraft='';editPrompt();});remove.id='lorePromptRemoveRace';raceActions.append(remove);}
+   if(promptRace){const remove=button('Retirer la race',()=>{promptRace=null;promptAge=null;promptRaceImage=null;promptRaceDraft='';editPrompt();});remove.id='lorePromptRemoveRace';raceActions.append(remove);}
    items.push(raceActions);
   }
-  if(promptRace){const box=el('details',null,'lore-prompt-race-description'),summary=el('summary','Race : '+promptRace.name+' · description intégrée'),raceLabel=el('label','Description de la race (ajustable)'),field=el('textarea');field.rows=5;field.id='lorePromptRaceText';field.value=promptRaceDraft;field.oninput=()=>{promptRaceDraft=field.value;};raceLabel.append(field);box.append(summary,raceLabel);items.push(box);
-   if(promptRaceImage){const line=el('label',null,'lore-prompt-race-image'),check=el('input');check.type='checkbox';check.id='lorePromptRaceImage';check.checked=promptRaceImageOn;check.onchange=()=>{promptRaceImageOn=check.checked;};line.append(check,raceImageNode(promptRaceImage,promptRace),el('span','Joindre l’image de la race'));items.push(line);}
+  if(promptRace){const box=el('details',null,'lore-prompt-race-description'),summary=el('summary','Race : '+raceLabel(promptRace,promptAge)+' · description intégrée'),descriptionLabel=el('label','Description de la race (ajustable)'),field=el('textarea');field.rows=5;field.id='lorePromptRaceText';field.value=promptRaceDraft;field.oninput=()=>{promptRaceDraft=field.value;};descriptionLabel.append(field);box.append(summary,descriptionLabel);if(loreRaceAges(promptRace).length)box.append(button('Changer l’âge',()=>choosePromptAge(promptRace)));items.push(box);
+   if(promptRaceImage){const line=el('label',null,'lore-prompt-race-image'),check=el('input');check.type='checkbox';check.id='lorePromptRaceImage';check.checked=promptRaceImageOn;check.onchange=()=>{promptRaceImageOn=check.checked;};line.append(check,raceImageNode(promptRaceImage,promptRace,promptAge),el('span','Joindre l’image de la race'));items.push(line);}
   }
   if(promptIdea.is_place===true)items.push(el('p','📍 Lieu : aucun personnage ne sera demandé dans l’image.','lore-prompt-place'));
   const info=el('p',null,'lore-byline'),notice=el('p',null,'lore-prompt-status');notice.setAttribute('role','status');

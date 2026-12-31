@@ -97,6 +97,15 @@ test('race reference image: one private slot per race and sex, replaced in place
  failDestroy=true;assert.equal((await call('race/vargen_femelle','DELETE')).status,502);failDestroy=false;
 });
 test('the image server accepts exactly the race profiles offered by the Atelier',async()=>{
- const {loreRaceProfiles}=await import('../firebase-web/lore-prompt.js');raceImageVersion=null;
- for(const p of loreRaceProfiles)assert.equal((await call('race/'+p.id)).status,204);
+ const {loreRaceProfiles,loreAgeProfiles}=await import('../firebase-web/lore-prompt.js');raceImageVersion=null;
+ for(const p of [...loreRaceProfiles,...loreAgeProfiles])assert.equal((await call('race/'+p.id)).status,204);
+});
+
+test('Ophior age images keep separate private Cloudinary slot names',async()=>{
+ const png=new Uint8Array([255,216,255,...Array(20).fill(0)]),since=cloudCalls.length;
+ for(const age of ['un','deux','trois','quatre'])assert.equal((await call('race/ophior_age_'+age,'POST',png)).status,201);
+ const slots=cloudCalls.slice(since).filter(x=>x.url.endsWith('/upload')).map(x=>x.options.body.get('public_id'));
+ assert.deepEqual(slots,['un','deux','trois','quatre'].map(a=>'ivalis-atelier/races/ophior_age_'+a));
+ assert.equal((await call('race/ophior_age_cinq','POST',png)).status,404);
+ assert.equal((await call('race/ophior_age_un','POST',png,false)).status,403);
 });

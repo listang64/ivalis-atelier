@@ -77,7 +77,7 @@ service cloud.firestore {
     // Shared race prompt profiles, edited by the two human Atelier members.
     match /lore_race_profiles/{id} {
       function validRace(d) {
-        return id.matches('(humain|ondari|vargen|ankylar|ophior|gob|ethere)_(male|femelle)') &&
+        return (id.matches('(humain|ondari|vargen|ankylar|ophior|gob|ethere)_(male|femelle)') || id.matches('ophior_age_(un|deux|trois|quatre)')) &&
           d.keys().hasOnly(['id','description','rev','updated_at','updated_by']) &&
           d.id == id && text(d.description,50000) && d.rev is int &&
           d.updated_at is int && d.updated_by == role();

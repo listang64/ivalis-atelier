@@ -299,3 +299,16 @@ test('race prompt descriptions are shared, isolated by sex, and revision-protect
  assert.equal((await call(n,male,'PUT',{rev:1,description:42})).status,400);
  const nonmember=createAPI(store,{role:'nico',uid:'muse',includeComments:false,release:async()=>''});assert.equal((await call(nonmember,male)).status,404);
 });
+
+test('Ophior age descriptions have four independent shared revisions and legacy profile stays unchanged',async()=>{
+ const path=age=>'/api/lore-races/ophior_age_'+age;
+ const first=await get(n,path('un')),second=await get(n,path('deux'));
+ assert.notEqual(first.description,second.description);
+ const old=await get(n,'/api/lore-races/ophior_male');
+ assert.equal((await get(n,path('un'),'PUT',{rev:0,description:'Premier âge personnalisé'})).rev,1);
+ assert.equal((await get(b,path('un'))).description,'Premier âge personnalisé');
+ assert.deepEqual(await get(b,path('deux')),second);
+ assert.deepEqual(await get(b,'/api/lore-races/ophior_male'),old);
+ assert.equal((await call(b,path('un'),'PUT',{rev:0,description:'stale'})).status,409);
+ assert.equal((await call(n,path('cinq'))).status,404);
+});
