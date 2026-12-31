@@ -93,6 +93,9 @@ export function createLoreImageJobs({checkCloud,generate,upload,onChange=()=>{}}
  return {jobs,pending,start,retry,dismiss,holdsPage:()=>[...jobs.values()].some(j=>pending(j)||!!j.blob)};
 }
 
+// Completed jobs refresh the illustration silently; show only ongoing work and errors.
+export const visibleLoreImageJobs=jobs=>[...jobs].filter(j=>j.state!=='done');
+
 function mountLore(){
  const $=id=>document.getElementById(id),tree=$('loreTree'),form=$('loreForm'),modal=$('loreDialog'),detail=$('loreDetail'),status=$('loreStatus'),retry=$('loreRetry');
  form.elements.details.rows=9;
@@ -368,14 +371,14 @@ function mountLore(){
   return row;
  }
  function syncImageJobs(){
-  const all=[...imageJobs.jobs.values()].reverse(),active=all.filter(imageJobs.pending).length;
-  jobPanel.hidden=!all.length;imageProgress(jobSummary,active?active+' image'+(active>1?'s':'')+' en cours':all.some(j=>j.state==='error')?'Images · à vérifier':'Images · terminées',active>0);
+  const all=visibleLoreImageJobs(imageJobs.jobs.values()).reverse(),active=all.filter(imageJobs.pending).length;
+  jobPanel.hidden=!all.length;imageProgress(jobSummary,active?active+' image'+(active>1?'s':'')+' en cours':'Images · à vérifier',active>0);
   jobList.replaceChildren(...all.map(j=>jobRow(j)));
   const hold=imageJobs.holdsPage();if(hold!==holdsPage){holdsPage=hold;document.documentElement.dataset.loreImageWork=String(hold);if(hold)window.addEventListener('beforeunload',beforeImageUnload);else window.removeEventListener('beforeunload',beforeImageUnload);}
   syncImageJobDetail();
  }
  function syncImageJobDetail(){
-  const j=selected?imageJobs.jobs.get(selected):null;detailImageJob.hidden=!j;detailImageJob.replaceChildren(...(j?[jobRow(j,true)]:[]));
+  const j=selected?imageJobs.jobs.get(selected):null,show=j&&j.state!=='done';detailImageJob.hidden=!show;detailImageJob.replaceChildren(...(show?[jobRow(j,true)]:[]));
   const locked=selected&&imageJobLocked(selected);for(const b of detail.querySelectorAll('.lore-create-prompt,.lore-quick-image'))b.disabled=!!locked;
  }
  async function refreshAfterImage(id){

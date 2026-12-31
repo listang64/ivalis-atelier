@@ -513,3 +513,28 @@ test('the race image is sent to OpenAI before the style reference, and the promp
  assert.doesNotMatch(loreImagePrompt(idea,{race}),/IMAGE DE LA RACE/);assert.doesNotMatch(loreImagePrompt({...idea,category:'world'},{raceReference:true}),/IMAGE DE LA RACE/);
  assert.match(loreImagePrompt({...idea,is_place:true},{race,raceReference:true}),/ne représenter aucun être vivant/);
 });
+
+test('successful image jobs disappear from the background panel without hiding pending jobs or errors',async()=>{
+ const {createLoreImageJobs,visibleLoreImageJobs}=await import('./lore-map.js');
+ let finish;
+ const wait=new Promise(resolve=>finish=resolve);
+ const seen=[];
+ const mgr=createLoreImageJobs({
+  checkCloud:async()=>{},
+  generate:async({prompt})=>{if(prompt==='pending')await wait;if(prompt==='error')throw Error('Generation failed');return 'image';},
+  upload:async()=>({cloudDeleted:true}),
+  onChange:j=>seen.push(j.state)
+ });
+ const idea=id=>({id,state:'active',edit_rev:1});
+ const running=mgr.start(idea('b'),{prompt:'pending'});
+ await mgr.start(idea('a'),{prompt:'done'});
+ await mgr.start(idea('c'),{prompt:'error'});
+ assert.deepEqual(visibleLoreImageJobs(mgr.jobs.values()).map(j=>j.id),['b','c']);
+ assert.ok(seen.includes('done'));
+ assert.equal(mgr.holdsPage(),true);
+ finish();await running;
+ assert.equal(mgr.holdsPage(),false);
+ assert.deepEqual(visibleLoreImageJobs(mgr.jobs.values()).map(j=>j.id),['c']);
+ mgr.dismiss('c');
+ assert.deepEqual(visibleLoreImageJobs(mgr.jobs.values()),[]);
+});
