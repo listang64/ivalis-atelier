@@ -501,7 +501,9 @@ function mountLore(){
  function fit(animate=false){if(!canvas||!layout)return;
   // What is really drawn, tiles and their halo: with most groups closed, the
   // layout itself is mostly empty on one side of IVALIS.
-  const parts=[...layout.boxes.map(b=>({x:b.x+tileWidth*(1-b.scale)/2,y:b.y+tileHeight*(1-b.scale)/2,w:tileWidth*b.scale,h:tileHeight*b.scale})),...washGroups.map(g=>g.bounds)];if(!parts.length)return;
+  const parts=[...layout.boxes.map(b=>({x:b.x+tileWidth*(1-b.scale)/2,y:b.y+tileHeight*(1-b.scale)/2,w:tileWidth*b.scale,h:tileHeight*b.scale})),...washGroups.map(g=>g.bounds)];
+  // Nothing on the map: its message takes the window itself, not the last camera.
+  if(!parts.length){cameraSequence++;stage.style.width=stage.style.height='100%';view={x:0,y:0,s:1};drawView();return;}
   frame({left:Math.min(...parts.map(b=>b.x)),top:Math.min(...parts.map(b=>b.y)),right:Math.max(...parts.map(b=>b.x+b.w)),bottom:Math.max(...parts.map(b=>b.y+b.h))},animate);
  }
  function frame({left,top,right,bottom},animate,most=1){
@@ -545,7 +547,8 @@ function mountLore(){
    if(on===fullscreen||on&&(!canvas||!category))return;cameraSequence++;
    const before=canvas?{w:canvas.clientWidth,h:canvas.clientHeight}:null;
    fullscreen=on;syncFullscreen();
-   if(before&&canvas&&layout&&canvas.clientWidth&&canvas.clientHeight){view=resizeLoreViewport(view,before,{w:canvas.clientWidth,h:canvas.clientHeight},layout);drawView();}
+   if(layout&&!layout.boxes.length)fit();
+   else if(before&&canvas&&layout&&canvas.clientWidth&&canvas.clientHeight){view=resizeLoreViewport(view,before,{w:canvas.clientWidth,h:canvas.clientHeight},layout);drawView();}
    if(restoreFocus)(on?$('loreFullscreenExit'):$('loreFullscreenEnter'))?.focus({preventScroll:true});
  }
  document.addEventListener('keydown',e=>{
