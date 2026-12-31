@@ -76,20 +76,23 @@ service cloud.firestore {
     }
     // --- Carte du Lore : copie sur l'appareil et noms des groupes ---
     // One dated line per changed Lore document, so a device rereads only those.
+    // Fields in brackets: chat apps turn a dotted "id" or "name" into a web link.
     match /lore_changes/{id} {
+      function validChange(d) {
+        return d.keys().hasOnly(['c','id','at']) && text(d['id'],80) && id == d['c'] + '~' + d['id'] && d['at'] == request['time'] &&
+          d['c'] in ['lore_ideas','lore_votes','lore_links','lore_comments','lore_comment_reads','lore_chat_threads','lore_chat_reads','lore_idea_reads','lore_group_names'];
+      }
       allow read: if member();
-      allow create, update: if writer() && request.resource.data.keys().hasOnly(['c','id','at']) &&
-        request.resource.data.c in ['lore_ideas','lore_votes','lore_links','lore_comments','lore_comment_reads','lore_chat_threads','lore_chat_reads','lore_idea_reads','lore_group_names'] &&
-        text(request.resource.data.id,80) && id == request.resource.data.c + '~' + request.resource.data.id && request.resource.data.at == request.time;
+      allow create, update: if writer() && validChange(request.resource.data);
     }
     match /lore_group_names/{id} {
       function validGroupName(d) {
-        return d.keys().hasOnly(['id','name','rev','updated_at','updated_by']) && d.id == id && loreId(id) &&
-          text(d.name,60) && d.name.size() > 0 && d.rev is int && d.updated_at is int && d.updated_by == role();
+        return d.keys().hasOnly(['id','name','rev','updated_at','updated_by']) && d['id'] == id && loreId(id) &&
+          text(d['name'],60) && d['name'] != '' && d['rev'] is int && d['updated_at'] is int && d['updated_by'] == role();
       }
       allow read: if member();
-      allow create: if member() && validGroupName(request.resource.data) && request.resource.data.rev == 1;
-      allow update: if member() && validGroupName(request.resource.data) && request.resource.data.rev == resource.data.rev + 1;
+      allow create: if member() && validGroupName(request.resource.data) && request.resource.data['rev'] == 1;
+      allow update: if member() && validGroupName(request.resource.data) && request.resource.data['rev'] == resource.data['rev'] + 1;
     }
     // --- fin du bloc ---
     // Shared race prompt profiles, edited by the two human Atelier members.
